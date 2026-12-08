@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choose Her Adventure — TV</title>
+<style>
+  body{margin:0;font-family:Georgia,serif;background:#1b1035;color:#fdf6e3;text-align:center;padding:4vh 6vw}
+  #scene{font-size:18vh;line-height:1.1}
+  #text{font-size:3.4vh;line-height:1.5;max-width:900px;margin:2vh auto;min-height:22vh}
+  #choices{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin-top:3vh}
+  .choice{background:#2e1a5e;border:2px solid #ffd166;border-radius:16px;padding:18px 22px;font-size:2.6vh;max-width:280px}
+  .choice .votes{display:block;margin-top:8px;color:#ffd166;font-size:2.2vh}
+  button{background:#ffd166;color:#1b1035;border:0;border-radius:999px;padding:14px 28px;font-size:2.4vh;font-weight:bold;cursor:pointer;margin-top:3vh}
+  #meta{opacity:.75;font-size:2vh;margin-top:2vh}
+  #qr{margin-top:2vh;font-size:2.2vh}
+</style></head><body>
+<div id="scene">📖</div>
+<div id="text">Loading the story…</div>
+<div id="choices"></div>
+<button id="next" onclick="next()">Go with the winner →</button>
+<button id="book" style="display:none" onclick="exportBook()">📕 Download our storybook</button>
+<button onclick="restart()">↺ New story</button>
+<div id="qr"></div><div id="meta"></div>
+<script>
+const $=id=>document.getElementById(id);
+async function refresh(){
+  const s=await (await fetch('/api/state')).json();
+  if(s.finished){ $('scene').textContent='🌕🎉'; $('text').textContent='THE END — what an adventure. Download your family\u2019s storybook below.';
+    $('choices').innerHTML=''; $('next').style.display='none'; $('book').style.display='inline-block'; $('meta').textContent=''; return; }
+  const c=s.current; if(!c) return;
+  $('scene').textContent=c.scene; $('text').textContent=c.text;
+  $('choices').innerHTML=c.choices.map((t,i)=>`<div class="choice">${t}<span class="votes">${(s.votes[i]||0)} votes</span></div>`).join('');
+  $('meta').textContent=`Chapter ${s.chapter+1} of 6 · ${s.voters} votes cast`;
+  $('qr').textContent='📱 Join on your phone (same Wi-Fi): http://'+location.hostname+':'+location.port+'/phone';
+}
+async function next(){ await fetch('/api/next',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); refresh(); }
+async function restart(){ await fetch('/api/restart',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); $('book').style.display='none'; $('next').style.display='inline-block'; refresh(); }
+async function exportBook(){
+  const d=await (await fetch('/api/export')).json();
+  const pages=d.history.map((h,i)=>`<section><div style="font-size:64px">${h.scene}</div><h2>Chapter ${i+1}</h2><p>${h.text}</p>${h.winning_choice?`<p><em>The family chose: ${h.winning_choice}</em></p>`:''}</section>`).join('');
+  const w=window.open('','_blank'); w.document.write(`<title>${d.hero}'s Adventure</title><style>body{font-family:Georgia,serif;max-width:640px;margin:40px auto;padding:0 20px}section{page-break-after:always;text-align:center}p{font-size:18px;line-height:1.6}</style><h1 style="text-align:center">${d.hero} and the Moonlight Picnic</h1>${pages}<p style="text-align:center">Print this page → Save as PDF. THE END 🌕</p>`); w.document.close();
+}
+setInterval(refresh,1500); refresh();
+// Narration: reads each new chapter aloud (browser TTS). Toggle by reloading with ?silent=1
+let lastText='';
+setInterval(async()=>{ if(location.search.includes('silent')) return;
+  const s=await (await fetch('/api/state')).json(); const t=s.current?s.current.text:(s.finished?'The end.':'');
+  if(t&&t!==lastText){ lastText=t; try{ speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(t)); }catch(e){} }
+},2000);
+</script></body></html>

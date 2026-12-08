@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choose Her Adventure — Vote</title>
+<style>
+  body{margin:0;font-family:system-ui,sans-serif;background:#1b1035;color:#fdf6e3;padding:20px;text-align:center}
+  h1{font-size:22px}
+  button{display:block;width:100%;margin:14px 0;padding:22px;font-size:20px;border-radius:16px;border:2px solid #ffd166;background:#2e1a5e;color:#fdf6e3;cursor:pointer}
+  button.picked{background:#ffd166;color:#1b1035;font-weight:bold}
+  #scene{font-size:56px} #note{opacity:.8}
+</style></head><body>
+<div id="scene">📖</div><h1>What should Vamika do?</h1>
+<div id="choices"></div><p id="note">Tap a choice to vote. The TV tallies everyone.</p>
+<script>
+let votedChapter=-1;
+async function refresh(){
+  const s=await (await fetch('/api/state')).json();
+  if(s.finished){ document.getElementById('choices').innerHTML='<p>🌕 THE END — look at the TV for your storybook!</p>'; return; }
+  const c=s.current; if(!c) return;
+  document.getElementById('scene').textContent=c.scene;
+  if(votedChapter!==s.chapter){ votedChapter=-2; }
+  document.getElementById('choices').innerHTML=c.choices.map((t,i)=>`<button onclick="vote(${i},${s.chapter})" id="b${i}">${t}</button>`).join('');
+}
+async function vote(i,ch){
+  await fetch('/api/vote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({choice:i})});
+  votedChapter=ch; document.querySelectorAll('button').forEach(b=>b.classList.remove('picked'));
+  document.getElementById('b'+i).classList.add('picked');
+  document.getElementById('note').textContent='Vote counted! Watch the TV.';
+}
+setInterval(refresh,2500); refresh();
+</script></body></html>

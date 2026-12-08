@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: her-adventure
+    runtime: python
+    plan: free
+    buildCommand: "true"
+    startCommand: python3 app.py
