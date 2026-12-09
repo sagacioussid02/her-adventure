@@ -106,8 +106,12 @@ state = {
 }
 
 def make_chapter(idx, last_choice, last_choice_hi):
-    """Return the chapter dict for chapter idx (0-based)."""
-    if os.environ.get("OPENAI_API_KEY"):
+    """Return the chapter dict for chapter idx (0-based).
+
+    Hybrid plan (Sidd, 2026-12-09): the first game plays the built-in story;
+    later games (mode='ai') are written fresh by the LLM when a key exists.
+    Any LLM failure falls back to the built-in beat for that chapter."""
+    if state.get("mode") == "ai" and os.environ.get("OPENAI_API_KEY"):
         try:
             return llm_chapter(idx, last_choice)
         except Exception as e:
@@ -160,9 +164,11 @@ def llm_chapter(idx, last_choice):
 DEMO_TITLE = "Vamika and the Night of a Hundred Lanterns"
 DEMO_TITLE_HI = "वामिका और सौ लालटेनों की रात"
 
-def start_game():
+def start_game(mode="demo"):
     state.update(chapter=0, history=[], votes={}, voters=0, finished=False,
-                 title=DEMO_TITLE, title_hi=DEMO_TITLE_HI)
+                 title=DEMO_TITLE, title_hi=DEMO_TITLE_HI,
+                 mode=mode if mode in ("demo", "ai") else "demo",
+                 ai_available=bool(os.environ.get("OPENAI_API_KEY")))
     state["current"] = make_chapter(0, None, None)
 
 def advance():
@@ -225,7 +231,7 @@ class H(BaseHTTPRequestHandler):
         elif self.path == "/api/next":
             advance(); self.send_json(state)
         elif self.path == "/api/restart":
-            start_game(); self.send_json(state)
+            start_game(data.get("mode", "demo")); self.send_json(state)
         else: self.send_json({"error": "not found"}, 404)
 
 if __name__ == "__main__":
