@@ -24,6 +24,7 @@ async function post(p,body){ return (await fetch(p,{method:'POST',headers:{'Cont
 async function join(name){
   myName=name; localStorage.setItem('cha_name',name);
   const r=await post('/api/join',{voter_id:vid,name});
+  if(r.reuse){ vid=r.reuse; localStorage.setItem('cha_voter',vid); }  // same name, second device: reuse that player's slot
   joined=r.ok; refresh();
 }
 async function autoJoin(){ if(myName && !joined){ const r=await post('/api/join',{voter_id:vid,name:myName}); joined=r.ok; } }
@@ -47,6 +48,7 @@ async function refresh(){
   const c=s.current; if(!c) return;
   if(c.bg&&c.bg.length===2) document.body.style.background=`linear-gradient(180deg,${c.bg[0]},${c.bg[1]})`;
   $('scene').textContent=c.scene; $('title').textContent='What should Vamika do?';
+  if((s.ballots||{})[vid]!==undefined) myVoteChapter=s.chapter;   // server remembers my vote across reloads
   if(myVoteChapter===s.chapter){
     $('main').innerHTML='';
     $('note').textContent=`Vote locked in ✓ — ${s.voters} of ${nPlayers} players have voted. Watch the TV!`;

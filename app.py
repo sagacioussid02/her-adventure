@@ -106,6 +106,7 @@ state = {
     "phase": "lobby",        # lobby -> playing -> (finished)
     "players": {},           # voter_id -> display name (joined via phone)
     "ballots": {},           # voter_id -> choice index, one per player per chapter
+    "expected": 0,           # frozen player count at Start — late joiners can't stall auto-advance
 }
 
 def make_chapter(idx, last_choice, last_choice_hi):
@@ -173,13 +174,14 @@ def start_game(mode="demo"):
                  title=DEMO_TITLE, title_hi=DEMO_TITLE_HI,
                  mode=mode if mode in ("demo", "ai") else "demo",
                  ai_available=bool(os.environ.get("OPENAI_API_KEY")),
-                 phase="lobby", ballots={})
+                 phase="lobby", ballots={}, expected=0)
     state["current"] = None
 
 def begin_story():
     if state["phase"] != "lobby":
         return
     state["phase"] = "playing"
+    state["expected"] = len(state["players"])
     state["current"] = make_chapter(0, None, None)
 
 def advance():
@@ -235,9 +237,16 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/api/join":
             vid = str(data.get("voter_id") or "")[:40]
             name = str(data.get("name") or "Player").strip()[:24] or "Player"
+            reuse = None
             if vid:
-                state["players"][vid] = name
-            self.send_json({"ok": bool(vid), "players": state["players"]})
+                # Same name from a second device reuses that player's slot (one vote per person).
+                for existing_vid, existing_name in list(state["players"].items()):
+                    if existing_name.casefold() == name.casefold() and existing_vid != vid:
+                        reuse = existing_vid
+                        break
+                if not reuse:
+                    state["players"][vid] = name
+            self.send_json({"ok": bool(vid), "reuse": reuse, "players": state["players"]})
         elif self.path == "/api/start":
             begin_story(); self.send_json(state)
         elif self.path == "/api/vote":

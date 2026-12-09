@@ -95,11 +95,13 @@ async function refresh(){
   if(c.bg&&c.bg.length===2){ document.body.style.background=`linear-gradient(180deg,${c.bg[0]},${c.bg[1]})`;
     document.body.style.setProperty('--bg1',c.bg[0]); document.body.style.setProperty('--bg2',c.bg[1]); }
   $('scene').textContent=c.scene; $('text').textContent=c.text; $('textHi').textContent=c.text_hi||'';
-  const allIn = nPlayers>0 && s.voters>=nPlayers;
+  const denom = s.expected || nPlayers;   // frozen at Start — late joiners can't stall the game
+  const allIn = denom>0 && s.voters>=denom;
   const winIdx = allIn ? Object.keys(s.votes).reduce((a,b)=> (s.votes[a]||0)>=(s.votes[b]||0)?a:b) : -1;
   $('choices').innerHTML=c.choices.map((t,i)=>`<div class="choice" ${String(i)===String(winIdx)?'style="border-color:#ffe9a8;background:rgba(255,209,102,.35)"':''}>${t}${c.choices_hi&&c.choices_hi[i]?`<span class="hi">${c.choices_hi[i]}</span>`:''}${allIn?`<span class="votes">${(s.votes[i]||0)} votes${String(i)===String(winIdx)?' 🏆':''}</span>`:''}</div>`).join('');
-  $('meta').textContent=`Chapter ${s.chapter+1} of 10 · ${s.voters} of ${nPlayers} players voted`;
-  if(nPlayers>0 && s.voters>=nPlayers && !s.finished && window._autoCh!==s.chapter){
+  const waiting=Object.entries(s.players||{}).filter(([id])=>!((s.ballots||{})[id]!==undefined)).map(([,n])=>n);
+  $('meta').textContent=`Chapter ${s.chapter+1} of 10 · ${s.voters} of ${denom} players voted${waiting.length&&!allIn?` · waiting for: ${waiting.join(', ')}`:''}`;
+  if(denom>0 && s.voters>=denom && !s.finished && window._autoCh!==s.chapter){
     window._autoCh=s.chapter; setTimeout(()=>{ if(window._autoCh===s.chapter) next(); }, 2500); }
   if(window._lastCh!==s.chapter){ window._lastCh=s.chapter;
     for(const id of ['scene','text','textHi','choices']){ const el=$(id); el.style.animation='none'; void el.offsetWidth; el.style.animation='turnIn .7s ease'; } }
