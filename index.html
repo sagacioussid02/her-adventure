@@ -6,17 +6,13 @@
   body{margin:0;font-family:Georgia,serif;color:#fdf6e3;text-align:center;padding:3vh 6vw;
        background:linear-gradient(180deg,#3a2b0f,#8a5a13);transition:background 1.2s ease;min-height:100vh;box-sizing:border-box}
   #scene{font-size:9vh;line-height:1.1}
-  #artWrap{position:relative;margin:0 auto;max-width:min(860px,92vw)}
-  #art{display:block;width:100%;max-height:40vh;object-fit:cover;
-    -webkit-mask-image:radial-gradient(ellipse 88% 88% at 50% 50%, #000 52%, transparent 99%);
-            mask-image:radial-gradient(ellipse 88% 88% at 50% 50%, #000 52%, transparent 99%)}
-  /* Edge-melt overlay: fades the sketch into the page's own gradient colours,
-     works even where CSS masks don't render. Colours come from --bg1/--bg2. */
-  #artWrap::after{content:"";position:absolute;inset:0;pointer-events:none;
-    background:
-      linear-gradient(180deg, var(--bg1,#1b1035) 0%, transparent 22%, transparent 78%, var(--bg2,#3d348b) 100%),
-      linear-gradient(90deg, var(--bg1,#1b1035) 0%, transparent 16%, transparent 84%, var(--bg2,#3d348b) 100%);
-    opacity:.92}
+  /* The sketch IS the page: full-screen background, characters centre-frame,
+     text floats over a soft scrim so it stays readable. */
+  #artWrap{position:fixed;inset:0;z-index:-2}
+  #art{display:block;width:100%;height:100%;object-fit:cover}
+  #scrim{position:fixed;inset:0;z-index:-1;pointer-events:none;
+    background:radial-gradient(ellipse at center, transparent 42%, rgba(24,12,44,.38) 100%),
+               linear-gradient(180deg, rgba(24,12,44,.30), transparent 30%, transparent 58%, rgba(24,12,44,.55))}
   #text{font-size:3.2vh;line-height:1.5;max-width:900px;margin:1.5vh auto 0}
   #textHi{font-size:2.7vh;line-height:1.6;max-width:900px;margin:1.2vh auto 0;color:#ffe9a8}
   #choices{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin-top:2.5vh}
@@ -31,6 +27,7 @@
 </style></head><body>
 <div id="scene">📖</div>
 <div id="artWrap" style="display:none"><img id="art" alt="Storybook illustration for this chapter"></div>
+<div id="scrim" style="display:none"></div>
 <div id="text">Loading the story…</div>
 <div id="textHi"></div>
 <div id="choices"></div>
@@ -54,13 +51,14 @@ async function refresh(){
     $('qrCaption').textContent='📱 Scan to join & vote: '+phoneUrl; qrSet=true; }
   if(s.finished){ document.body.style.background='linear-gradient(180deg,#0b1035,#3d348b)';
     document.body.style.setProperty('--bg1','#0b1035'); document.body.style.setProperty('--bg2','#3d348b');
-    $('artWrap').style.display='none';
+    $('artWrap').style.display='none'; $('scrim').style.display='none';
     $('scene').textContent='🌕🎉'; $('text').textContent='THE END — what an adventure. Download your family\u2019s storybook below.';
     $('textHi').textContent='समाप्त — कितनी शानदार यात्रा रही! नीचे से अपने परिवार की कहानी-पुस्तक डाउनलोड करें।';
     $('choices').innerHTML=''; $('next').style.display='none'; $('book').style.display='inline-block'; $('meta').textContent=''; return; }
   const c=s.current; if(!c) return;
-  if(c.art_url&&lastArt!==c.art_url){ lastArt=c.art_url; const im=$('art'), w=$('artWrap'); w.style.display='none';
-    im.onload=()=>{ w.style.display='block'; }; im.onerror=()=>{ w.style.display='none'; }; im.src=c.art_url; }
+  if(c.art_url&&lastArt!==c.art_url){ lastArt=c.art_url; const im=$('art'), w=$('artWrap'); w.style.display='none'; $('scrim').style.display='none';
+    im.onload=()=>{ w.style.display='block'; $('scrim').style.display='block'; };
+    im.onerror=()=>{ w.style.display='none'; $('scrim').style.display='none'; }; im.src=c.art_url; }
   if(c.bg&&c.bg.length===2){ document.body.style.background=`linear-gradient(180deg,${c.bg[0]},${c.bg[1]})`;
     document.body.style.setProperty('--bg1',c.bg[0]); document.body.style.setProperty('--bg2',c.bg[1]); }
   $('scene').textContent=c.scene; $('text').textContent=c.text; $('textHi').textContent=c.text_hi||'';

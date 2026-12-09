@@ -29,7 +29,7 @@ TOTAL_CHAPTERS = 6
 # (never realistic). Character + style strings stay identical across chapters
 # so Vamika and Pip look like themselves throughout the book.
 ART_CHARACTER = "Vamika, a cute 1-year-old toddler girl with short dark hair wearing yellow pyjamas, and Pip, a small polite mouse wearing a brown waistcoat"
-ART_STYLE = "soft watercolor children's picture-book illustration, hand-drawn, warm gentle colours, whimsical classic storybook charm, no text, no words"
+ART_STYLE = "soft watercolor children's picture-book illustration, hand-drawn, warm gentle colours, whimsical classic storybook charm, wide scenic full-page background, main characters small in the centre of the scene, calm uncluttered sky and foliage around the edges, no text, no words"
 
 def art_url(art, chapter):
     """Free keyless image service; the page hides the image if it fails."""
