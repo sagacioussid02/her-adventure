@@ -44,6 +44,7 @@
 <div id="text">Loading the story…</div>
 <div id="textHi"></div>
 <div id="choices"></div>
+<button id="startBtn" style="display:none" onclick="startStory()">▶ Start the story</button>
 <button id="next" onclick="next()">Go with the winner →</button>
 <button id="book" style="display:none" onclick="exportBook()">📕 Get the storybook (PDF)</button>
 <button onclick="restart()">↺ New story</button>
@@ -57,11 +58,25 @@ function langLabel(){ $('langBtn').textContent = narrLang==='hi' ? '🔊 Narrati
 function toggleLang(){ narrLang = narrLang==='hi' ? 'en' : 'hi'; localStorage.setItem('narrLang',narrLang); langLabel(); lastText=''; }
 langLabel();
 let qrSet=false, lastArt='';
+async function startStory(){ await fetch('/api/start',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); refresh(); }
 async function refresh(){
   const s=await (await fetch('/api/state')).json();
   if(!qrSet){ const phoneUrl=location.origin+'/phone';
     $('qr').src='https://api.qrserver.com/v1/create-qr-code/?size=200x200&data='+encodeURIComponent(phoneUrl);
     $('qrCaption').textContent='📱 Scan to join & vote: '+phoneUrl; qrSet=true; }
+  if(s.phase==='lobby'){ document.body.style.background='linear-gradient(180deg,#2b1055,#7597de)';
+    $('artWrap').style.display='none'; $('scrim').style.display='none';
+    const names=Object.values(s.players||{});
+    $('scene').textContent='📖✨'; $('text').textContent='Choose Her Adventure — join the game!';
+    $('textHi').textContent='खेल में शामिल हों — अपने फ़ोन से QR स्कैन करें';
+    $('choices').innerHTML = names.length
+      ? names.map(n=>`<div class="choice" style="text-align:center">${n} is in! 🎉</div>`).join('')
+      : '<div class="choice" style="text-align:center">Waiting for players to scan & join…</div>';
+    $('next').style.display='none'; $('book').style.display='none';
+    $('startBtn').style.display = names.length ? 'inline-block' : 'none';
+    $('meta').textContent = names.length ? `${names.length} player${names.length>1?'s':''} joined — press Start when everyone's in` : 'No players yet';
+    return; }
+  $('startBtn').style.display='none';
   if(s.finished){ document.body.style.background='linear-gradient(180deg,#0b1035,#3d348b)';
     document.body.style.setProperty('--bg1','#0b1035'); document.body.style.setProperty('--bg2','#3d348b');
     $('artWrap').style.display='none'; $('scrim').style.display='none';
@@ -80,7 +95,10 @@ async function refresh(){
     document.body.style.setProperty('--bg1',c.bg[0]); document.body.style.setProperty('--bg2',c.bg[1]); }
   $('scene').textContent=c.scene; $('text').textContent=c.text; $('textHi').textContent=c.text_hi||'';
   $('choices').innerHTML=c.choices.map((t,i)=>`<div class="choice">${t}${c.choices_hi&&c.choices_hi[i]?`<span class="hi">${c.choices_hi[i]}</span>`:''}<span class="votes">${(s.votes[i]||0)} votes</span></div>`).join('');
-  $('meta').textContent=`Chapter ${s.chapter+1} of 10 · ${s.voters} votes cast`;
+  const nPlayers=Object.keys(s.players||{}).length;
+  $('meta').textContent=`Chapter ${s.chapter+1} of 10 · ${s.voters} of ${nPlayers} players voted`;
+  if(nPlayers>0 && s.voters>=nPlayers && !s.finished && window._autoCh!==s.chapter){
+    window._autoCh=s.chapter; setTimeout(()=>{ if(window._autoCh===s.chapter) next(); }, 2500); }
   if(window._lastCh!==s.chapter){ window._lastCh=s.chapter;
     for(const id of ['scene','text','textHi','choices']){ const el=$(id); el.style.animation='none'; void el.offsetWidth; el.style.animation='turnIn .7s ease'; } }
 }
@@ -99,7 +117,7 @@ async function next(){ await fetch('/api/next',{method:'POST',headers:{'Content-
 async function restart(){ const games=parseInt(localStorage.getItem('cha_games')||'0',10);
   const mode = games>=1 ? 'ai' : 'demo';   // first game: built-in story; after that: AI-written (server falls back if no key yet)
   await fetch('/api/restart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode})});
-  window._counted=false; $('book').style.display='none'; $('next').style.display='inline-block'; refresh(); }
+  window._counted=false; window._autoCh=-1; $('book').style.display='none'; refresh(); }
 async function exportBook(){
   const d=await (await fetch('/api/export')).json();
   const pages=d.history.map((h,i)=>`<section><div style="font-size:64px">${h.scene}</div>${h.art_url?`<img src="${h.art_url}" style="max-width:100%;border-radius:16px">`:''}<h2>Chapter ${i+1}</h2><p>${h.text}</p>${h.text_hi?`<p style="color:#8a5a13">${h.text_hi}</p>`:''}${h.winning_choice?`<p><em>The family chose: ${h.winning_choice}</em></p>`:''}</section>`).join('');

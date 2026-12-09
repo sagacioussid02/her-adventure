@@ -100,9 +100,12 @@ state = {
     "chapter": 0,            # index into beats / chapters played
     "history": [],           # [{scene, text, text_hi, winning_choice, winning_choice_hi}]
     "current": None,         # {scene, bg, text, text_hi, choices, choices_hi}
-    "votes": {},             # choice_index -> count
-    "voters": 0,
+    "votes": {},             # choice_index -> count (display tally, derived from ballots)
+    "voters": 0,             # ballots cast this chapter
     "finished": False,
+    "phase": "lobby",        # lobby -> playing -> (finished)
+    "players": {},           # voter_id -> display name (joined via phone)
+    "ballots": {},           # voter_id -> choice index, one per player per chapter
 }
 
 def make_chapter(idx, last_choice, last_choice_hi):
@@ -165,10 +168,18 @@ DEMO_TITLE = "Vamika and the Night of a Hundred Lanterns"
 DEMO_TITLE_HI = "वामिका और सौ लालटेनों की रात"
 
 def start_game(mode="demo"):
+    """Reset to the lobby. Players stay joined across games."""
     state.update(chapter=0, history=[], votes={}, voters=0, finished=False,
                  title=DEMO_TITLE, title_hi=DEMO_TITLE_HI,
                  mode=mode if mode in ("demo", "ai") else "demo",
-                 ai_available=bool(os.environ.get("OPENAI_API_KEY")))
+                 ai_available=bool(os.environ.get("OPENAI_API_KEY")),
+                 phase="lobby", ballots={})
+    state["current"] = None
+
+def begin_story():
+    if state["phase"] != "lobby":
+        return
+    state["phase"] = "playing"
     state["current"] = make_chapter(0, None, None)
 
 def advance():
@@ -193,6 +204,8 @@ def advance():
         state["chapter"] = nxt
         state["current"] = make_chapter(nxt, winner, winner_hi)
     state["votes"] = {}
+    state["ballots"] = {}
+    state["voters"] = 0
 
 start_game()
 
@@ -219,15 +232,29 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
         data = json.loads(self.rfile.read(n) or b"{}")
-        if self.path == "/api/vote":
+        if self.path == "/api/join":
+            vid = str(data.get("voter_id") or "")[:40]
+            name = str(data.get("name") or "Player").strip()[:24] or "Player"
+            if vid:
+                state["players"][vid] = name
+            self.send_json({"ok": bool(vid), "players": state["players"]})
+        elif self.path == "/api/start":
+            begin_story(); self.send_json(state)
+        elif self.path == "/api/vote":
+            vid = str(data.get("voter_id") or "")
             try: i = int(data.get("choice"))
             except (TypeError, ValueError): i = -1
             n_choices = len(state["current"]["choices"]) if state.get("current") else 0
-            if 0 <= i < n_choices:
+            accepted = False
+            if (vid in state["players"] and vid not in state["ballots"]
+                    and state["phase"] == "playing" and 0 <= i < n_choices):
+                state["ballots"][vid] = i
                 k = str(i)
                 state["votes"][k] = state["votes"].get(k, 0) + 1
-                state["voters"] += 1
-            self.send_json({"ok": True, "votes": state["votes"]})
+                state["voters"] = len(state["ballots"])
+                accepted = True
+            self.send_json({"ok": True, "accepted": accepted, "votes": state["votes"],
+                            "voters": state["voters"], "players": len(state["players"])})
         elif self.path == "/api/next":
             advance(); self.send_json(state)
         elif self.path == "/api/restart":

@@ -1,33 +1,64 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Choose Her Adventure — Vote</title>
+<title>Choose Her Adventure — Join & Vote</title>
 <style>
   body{margin:0;font-family:system-ui,sans-serif;background:#1b1035;color:#fdf6e3;padding:20px;text-align:center;transition:background 1.2s ease;min-height:100vh;box-sizing:border-box}
   h1{font-size:22px}
   button{display:block;width:100%;margin:14px 0;padding:22px;font-size:20px;border-radius:16px;border:2px solid #ffd166;background:rgba(20,10,40,.55);color:#fdf6e3;cursor:pointer}
   button .hi{display:block;font-size:16px;color:#ffe9a8;margin-top:4px}
   button.picked{background:#ffd166;color:#1b1035;font-weight:bold}
-  #scene{font-size:56px} #note{opacity:.8}
+  button:disabled{opacity:.55}
+  input{width:100%;box-sizing:border-box;padding:18px;font-size:20px;border-radius:14px;border:2px solid #ffd166;background:rgba(255,255,255,.12);color:#fdf6e3;text-align:center}
+  #scene{font-size:56px} #note{opacity:.85;line-height:1.5}
 </style></head><body>
-<div id="scene">📖</div><h1>What should Vamika do?</h1>
-<div id="choices"></div><p id="note">Tap a choice to vote. The TV tallies everyone.</p>
+<div id="scene">📖</div><h1 id="title">Choose Her Adventure</h1>
+<div id="main"></div><p id="note"></p>
 <script>
-let votedChapter=-1;
+let vid=localStorage.getItem('cha_voter');
+if(!vid){ vid='v-'+Math.random().toString(36).slice(2,10)+Date.now().toString(36); localStorage.setItem('cha_voter',vid); }
+let myName=localStorage.getItem('cha_name')||'';
+let joined=false, myVoteChapter=-1, myVoteChoice=-1;
+const $=id=>document.getElementById(id);
+async function post(p,body){ return (await fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})})).json(); }
+async function join(name){
+  myName=name; localStorage.setItem('cha_name',name);
+  const r=await post('/api/join',{voter_id:vid,name});
+  joined=r.ok; refresh();
+}
+async function autoJoin(){ if(myName && !joined){ const r=await post('/api/join',{voter_id:vid,name:myName}); joined=r.ok; } }
 async function refresh(){
   const s=await (await fetch('/api/state')).json();
-  if(s.finished){ document.getElementById('choices').innerHTML='<p>🌕 THE END — look at the TV for your storybook!</p>'; return; }
+  await autoJoin();
+  const nPlayers=Object.keys(s.players||{}).length;
+  if(!joined){
+    $('scene').textContent='👋'; $('title').textContent='Join the game!';
+    $('main').innerHTML=`<input id="name" placeholder="Your name" maxlength="24" value="${myName.replace(/"/g,'&quot;')}"><button onclick="join(document.getElementById('name').value.trim()||'Player')">Join 🎉</button>`;
+    $('note').textContent='One phone = one player = one vote per chapter. You can join from anywhere — no same-Wi-Fi needed.';
+    return;
+  }
+  if(s.phase==='lobby'){
+    $('scene').textContent='🎉'; $('title').textContent=`You're in, ${myName}!`;
+    $('main').innerHTML=''; $('note').textContent=`${nPlayers} player${nPlayers>1?'s':''} joined. Waiting for the host to start the story on the TV…`;
+    return;
+  }
+  if(s.finished){ $('scene').textContent='🌕'; $('title').textContent='THE END';
+    $('main').innerHTML='<p>Look at the TV for your storybook!</p>'; $('note').textContent=''; return; }
   const c=s.current; if(!c) return;
   if(c.bg&&c.bg.length===2) document.body.style.background=`linear-gradient(180deg,${c.bg[0]},${c.bg[1]})`;
-  document.getElementById('scene').textContent=c.scene;
-  if(votedChapter!==s.chapter){ votedChapter=-2; }
-  document.getElementById('choices').innerHTML=c.choices.map((t,i)=>`<button onclick="vote(${i},${s.chapter})" id="b${i}">${t}${c.choices_hi&&c.choices_hi[i]?`<span class="hi">${c.choices_hi[i]}</span>`:''}</button>`).join('');
+  $('scene').textContent=c.scene; $('title').textContent='What should Vamika do?';
+  if(myVoteChapter===s.chapter){
+    $('main').innerHTML='';
+    $('note').textContent=`Vote locked in ✓ — ${s.voters} of ${nPlayers} players have voted. Watch the TV!`;
+    return;
+  }
+  $('main').innerHTML=c.choices.map((t,i)=>`<button onclick="vote(${i},${s.chapter})" id="b${i}">${t}${c.choices_hi&&c.choices_hi[i]?`<span class="hi">${c.choices_hi[i]}</span>`:''}</button>`).join('');
+  $('note').textContent=`${s.voters} of ${nPlayers} players have voted. One vote per player — choose wisely!`;
 }
 async function vote(i,ch){
-  await fetch('/api/vote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({choice:i})});
-  votedChapter=ch; document.querySelectorAll('button').forEach(b=>b.classList.remove('picked'));
-  document.getElementById('b'+i).classList.add('picked');
-  document.getElementById('note').textContent='Vote counted! Watch the TV.';
+  const r=await post('/api/vote',{voter_id:vid,choice:i});
+  if(r.accepted){ myVoteChapter=ch; myVoteChoice=i; }
+  refresh();
 }
 setInterval(refresh,2500); refresh();
 </script></body></html>
