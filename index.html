@@ -3,47 +3,69 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Choose Her Adventure — TV</title>
 <style>
-  body{margin:0;font-family:Georgia,serif;background:#1b1035;color:#fdf6e3;text-align:center;padding:4vh 6vw}
-  #scene{font-size:18vh;line-height:1.1}
-  #text{font-size:3.4vh;line-height:1.5;max-width:900px;margin:2vh auto;min-height:22vh}
-  #choices{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin-top:3vh}
-  .choice{background:#2e1a5e;border:2px solid #ffd166;border-radius:16px;padding:18px 22px;font-size:2.6vh;max-width:280px}
-  .choice .votes{display:block;margin-top:8px;color:#ffd166;font-size:2.2vh}
-  button{background:#ffd166;color:#1b1035;border:0;border-radius:999px;padding:14px 28px;font-size:2.4vh;font-weight:bold;cursor:pointer;margin-top:3vh}
-  #meta{opacity:.75;font-size:2vh;margin-top:2vh}
-  #qr{margin-top:2vh;font-size:2.2vh}
+  body{margin:0;font-family:Georgia,serif;color:#fdf6e3;text-align:center;padding:3vh 6vw;
+       background:linear-gradient(180deg,#3a2b0f,#8a5a13);transition:background 1.2s ease;min-height:100vh;box-sizing:border-box}
+  #scene{font-size:15vh;line-height:1.1}
+  #text{font-size:3.2vh;line-height:1.5;max-width:900px;margin:1.5vh auto 0}
+  #textHi{font-size:2.7vh;line-height:1.6;max-width:900px;margin:1.2vh auto 0;color:#ffe9a8}
+  #choices{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin-top:2.5vh}
+  .choice{background:rgba(20,10,40,.55);border:2px solid #ffd166;border-radius:16px;padding:16px 20px;font-size:2.4vh;max-width:280px}
+  .choice .hi{display:block;margin-top:6px;color:#ffe9a8;font-size:2vh}
+  .choice .votes{display:block;margin-top:8px;color:#ffd166;font-size:2.1vh}
+  button{background:#ffd166;color:#1b1035;border:0;border-radius:999px;padding:13px 26px;font-size:2.3vh;font-weight:bold;cursor:pointer;margin-top:2.5vh}
+  #meta{opacity:.85;font-size:2vh;margin-top:1.5vh}
+  #join{margin-top:2vh}
+  #join img{width:150px;height:150px;background:#fff;border-radius:12px;padding:8px}
+  #join div{font-size:2.1vh;margin-top:6px}
 </style></head><body>
 <div id="scene">📖</div>
 <div id="text">Loading the story…</div>
+<div id="textHi"></div>
 <div id="choices"></div>
 <button id="next" onclick="next()">Go with the winner →</button>
 <button id="book" style="display:none" onclick="exportBook()">📕 Download our storybook</button>
 <button onclick="restart()">↺ New story</button>
-<div id="qr"></div><div id="meta"></div>
+<button id="langBtn" onclick="toggleLang()">🔊 Narration: Hindi</button>
+<div id="join"><img id="qr" alt="QR code — scan to join on your phone"><div id="qrCaption"></div></div>
+<div id="meta"></div>
 <script>
 const $=id=>document.getElementById(id);
+let narrLang=localStorage.getItem('narrLang')||'hi';
+function langLabel(){ $('langBtn').textContent = narrLang==='hi' ? '🔊 Narration: Hindi' : '🔊 Narration: English'; }
+function toggleLang(){ narrLang = narrLang==='hi' ? 'en' : 'hi'; localStorage.setItem('narrLang',narrLang); langLabel(); lastText=''; }
+langLabel();
+let qrSet=false;
 async function refresh(){
   const s=await (await fetch('/api/state')).json();
-  if(s.finished){ $('scene').textContent='🌕🎉'; $('text').textContent='THE END — what an adventure. Download your family\u2019s storybook below.';
+  if(!qrSet){ const phoneUrl=location.origin+'/phone';
+    $('qr').src='https://api.qrserver.com/v1/create-qr-code/?size=200x200&data='+encodeURIComponent(phoneUrl);
+    $('qrCaption').textContent='📱 Scan to join & vote: '+phoneUrl; qrSet=true; }
+  if(s.finished){ document.body.style.background='linear-gradient(180deg,#0b1035,#3d348b)';
+    $('scene').textContent='🌕🎉'; $('text').textContent='THE END — what an adventure. Download your family\u2019s storybook below.';
+    $('textHi').textContent='समाप्त — कितनी शानदार यात्रा रही! नीचे से अपने परिवार की कहानी-पुस्तक डाउनलोड करें।';
     $('choices').innerHTML=''; $('next').style.display='none'; $('book').style.display='inline-block'; $('meta').textContent=''; return; }
   const c=s.current; if(!c) return;
-  $('scene').textContent=c.scene; $('text').textContent=c.text;
-  $('choices').innerHTML=c.choices.map((t,i)=>`<div class="choice">${t}<span class="votes">${(s.votes[i]||0)} votes</span></div>`).join('');
+  if(c.bg&&c.bg.length===2) document.body.style.background=`linear-gradient(180deg,${c.bg[0]},${c.bg[1]})`;
+  $('scene').textContent=c.scene; $('text').textContent=c.text; $('textHi').textContent=c.text_hi||'';
+  $('choices').innerHTML=c.choices.map((t,i)=>`<div class="choice">${t}${c.choices_hi&&c.choices_hi[i]?`<span class="hi">${c.choices_hi[i]}</span>`:''}<span class="votes">${(s.votes[i]||0)} votes</span></div>`).join('');
   $('meta').textContent=`Chapter ${s.chapter+1} of 6 · ${s.voters} votes cast`;
-  $('qr').textContent='📱 Join on your phone (same Wi-Fi): http://'+location.hostname+':'+location.port+'/phone';
 }
 async function next(){ await fetch('/api/next',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); refresh(); }
 async function restart(){ await fetch('/api/restart',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); $('book').style.display='none'; $('next').style.display='inline-block'; refresh(); }
 async function exportBook(){
   const d=await (await fetch('/api/export')).json();
-  const pages=d.history.map((h,i)=>`<section><div style="font-size:64px">${h.scene}</div><h2>Chapter ${i+1}</h2><p>${h.text}</p>${h.winning_choice?`<p><em>The family chose: ${h.winning_choice}</em></p>`:''}</section>`).join('');
+  const pages=d.history.map((h,i)=>`<section><div style="font-size:64px">${h.scene}</div><h2>Chapter ${i+1}</h2><p>${h.text}</p>${h.text_hi?`<p style="color:#8a5a13">${h.text_hi}</p>`:''}${h.winning_choice?`<p><em>The family chose: ${h.winning_choice}</em></p>`:''}</section>`).join('');
   const w=window.open('','_blank'); w.document.write(`<title>${d.hero}'s Adventure</title><style>body{font-family:Georgia,serif;max-width:640px;margin:40px auto;padding:0 20px}section{page-break-after:always;text-align:center}p{font-size:18px;line-height:1.6}</style><h1 style="text-align:center">${d.hero} and the Moonlight Picnic</h1>${pages}<p style="text-align:center">Print this page → Save as PDF. THE END 🌕</p>`); w.document.close();
 }
 setInterval(refresh,1500); refresh();
-// Narration: reads each new chapter aloud (browser TTS). Toggle by reloading with ?silent=1
+// Narration: Hindi by default (toggle above; ?silent=1 turns it off). Reads each new chapter once.
 let lastText='';
 setInterval(async()=>{ if(location.search.includes('silent')) return;
-  const s=await (await fetch('/api/state')).json(); const t=s.current?s.current.text:(s.finished?'The end.':'');
-  if(t&&t!==lastText){ lastText=t; try{ speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(t)); }catch(e){} }
+  const s=await (await fetch('/api/state')).json();
+  const c=s.current; const t=c ? (narrLang==='hi' ? (c.text_hi||c.text) : c.text) : (s.finished?'समाप्त।':'');
+  if(t&&t!==lastText){ lastText=t; try{ speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(t); u.lang = narrLang==='hi' ? 'hi-IN' : 'en-US';
+    const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.startsWith(u.lang.slice(0,2))); if(v) u.voice=v;
+    speechSynthesis.speak(u); }catch(e){} }
 },2000);
 </script></body></html>

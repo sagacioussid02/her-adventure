@@ -3,9 +3,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Choose Her Adventure — Vote</title>
 <style>
-  body{margin:0;font-family:system-ui,sans-serif;background:#1b1035;color:#fdf6e3;padding:20px;text-align:center}
+  body{margin:0;font-family:system-ui,sans-serif;background:#1b1035;color:#fdf6e3;padding:20px;text-align:center;transition:background 1.2s ease;min-height:100vh;box-sizing:border-box}
   h1{font-size:22px}
-  button{display:block;width:100%;margin:14px 0;padding:22px;font-size:20px;border-radius:16px;border:2px solid #ffd166;background:#2e1a5e;color:#fdf6e3;cursor:pointer}
+  button{display:block;width:100%;margin:14px 0;padding:22px;font-size:20px;border-radius:16px;border:2px solid #ffd166;background:rgba(20,10,40,.55);color:#fdf6e3;cursor:pointer}
+  button .hi{display:block;font-size:16px;color:#ffe9a8;margin-top:4px}
   button.picked{background:#ffd166;color:#1b1035;font-weight:bold}
   #scene{font-size:56px} #note{opacity:.8}
 </style></head><body>
@@ -17,9 +18,10 @@ async function refresh(){
   const s=await (await fetch('/api/state')).json();
   if(s.finished){ document.getElementById('choices').innerHTML='<p>🌕 THE END — look at the TV for your storybook!</p>'; return; }
   const c=s.current; if(!c) return;
+  if(c.bg&&c.bg.length===2) document.body.style.background=`linear-gradient(180deg,${c.bg[0]},${c.bg[1]})`;
   document.getElementById('scene').textContent=c.scene;
   if(votedChapter!==s.chapter){ votedChapter=-2; }
-  document.getElementById('choices').innerHTML=c.choices.map((t,i)=>`<button onclick="vote(${i},${s.chapter})" id="b${i}">${t}</button>`).join('');
+  document.getElementById('choices').innerHTML=c.choices.map((t,i)=>`<button onclick="vote(${i},${s.chapter})" id="b${i}">${t}${c.choices_hi&&c.choices_hi[i]?`<span class="hi">${c.choices_hi[i]}</span>`:''}</button>`).join('');
 }
 async function vote(i,ch){
   await fetch('/api/vote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({choice:i})});
