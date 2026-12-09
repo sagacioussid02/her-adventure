@@ -23,13 +23,13 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 BIBLE = json.loads((HERE / "story.json").read_text())
-TOTAL_CHAPTERS = 6
+TOTAL_CHAPTERS = 10
 
 # Storybook art: every chapter gets a soft watercolor picture-book sketch
 # (never realistic). Character + style strings stay identical across chapters
 # so Vamika and Pip look like themselves throughout the book.
 ART_CHARACTER = "Vamika, a cute 1-year-old toddler girl with short dark hair wearing yellow pyjamas, and Pip, a small polite mouse wearing a brown waistcoat"
-ART_STYLE = "soft watercolor children's picture-book illustration, hand-drawn, warm gentle colours, whimsical classic storybook charm, wide scenic full-page background, main characters small in the centre of the scene, calm uncluttered sky and foliage around the edges, no text, no words"
+ART_STYLE = "3D animated family movie style, soft cinematic Pixar-like render, cute characters with big expressive eyes, vibrant colours, wide scenic full-page background, main characters small in the centre of the scene, calm uncluttered sky and foliage around the edges, no text, no words"
 
 def art_url(art, chapter):
     """Free keyless image service; the page hides the image if it fails."""
@@ -43,35 +43,56 @@ def art_url(art, chapter):
 # Hindi text, 3 choices in both languages. {choice} / {choice_hi} are
 # replaced with the winning choice from the previous chapter.
 DEMO_BEATS = [
-    {"scene": "🌅🦁", "art": "a toddler discovering a tiny wooden door at the bottom of a garden wall at golden sunrise, flowers and soft morning light", "bg": ["#3a2b0f", "#8a5a13"],
-     "text": "One golden morning, {hero} tiptoed past the sleeping house and found a tiny door at the bottom of the garden wall — a door that had never been there before. From behind it came a very small, very polite knock.",
-     "text_hi": "एक सुनहरी सुबह, {hero} सोते हुए घर के पास से दबे पाँव निकली और बगीचे की दीवार के नीचे एक छोटा-सा दरवाज़ा देखा — ऐसा दरवाज़ा जो पहले कभी वहाँ नहीं था। उसके पीछे से बहुत छोटी, बहुत ही शिष्ट दस्तक सुनाई दी।",
-     "choices": ["Knock back, twice", "Open it just a crack", "Call out: 'Who's there?'"],
-     "choices_hi": ["दो बार दस्तक का जवाब दो", "दरवाज़ा थोड़ा-सा खोलो", "पुकारो: 'कौन है?'"]},
-    {"scene": "🚪✨", "art": "a small mouse in a waistcoat stepping out of a tiny glowing door carrying a huge rolled-up map, sparkles in the air", "bg": ["#241345", "#5b2a86"],
-     "text": "Because she chose to {choice}, the little door swung wide — and out stepped Pip the mouse, wearing a waistcoat and carrying a map bigger than himself. 'The Moonlight Picnic is tonight,' he squeaked, 'but the lanterns have all gone out!'",
-     "text_hi": "क्योंकि उसने {choice_hi} चुना, छोटा-सा दरवाज़ा पूरा खुल गया — और बाहर निकला पिप चूहा, वास्कट पहने, अपने से बड़ा नक्शा उठाए। वह बोला, 'आज रात चाँदनी पिकनिक है, लेकिन सारी लालटेनें बुझ गई हैं!'",
-     "choices": ["Help relight the lanterns", "Ask who blew them out", "Share her breakfast first"],
-     "choices_hi": ["लालटेनें फिर से जलाने में मदद करो", "पूछो कि लालटेनें किसने बुझाईं", "पहले अपना नाश्ता बाँटो"]},
-    {"scene": "🏮🌙", "art": "a toddler and a small mouse walking a pebble path at dusk carrying an unlit lantern, sleepy fireflies and owls in the trees", "bg": ["#0d1b3e", "#7a4416"],
-     "text": "So {hero} decided to {choice}. Pip clapped his paws. Together they set off down the Path of Pebbles, where the fireflies were still asleep and the owls were just going to bed.",
-     "text_hi": "तो {hero} ने {choice_hi} तय किया। पिप ने अपने पंजे बजाए। दोनों साथ-साथ कंकड़ों वाले रास्ते पर चल पड़े, जहाँ जुगनू अभी सो रहे थे और उल्लू बस सोने जा रहे थे।",
-     "choices": ["Wake the fireflies gently", "Follow the owl's snore", "Take the shortcut through the tulips"],
-     "choices_hi": ["जुगनुओं को प्यार से जगाओ", "उल्लू के खर्राटों की दिशा में चलो", "ट्यूलिपों के बीच से छोटा रास्ता लो"]},
-    {"scene": "🌷🦉", "art": "a grumbly but cute hedgehog sitting in the middle of a path through tall tulips, blocking the way, an owl watching from a branch", "bg": ["#3e1030", "#2e5d33"],
-     "text": "To {choice} turned out to be exactly right — almost. Halfway down the path, a grumbly hedgehog blocked the way. 'No one passes,' he huffed, 'until someone guesses what I'm sitting on.'",
-     "text_hi": "{choice_hi} बिल्कुल सही साबित हुआ — लगभग। आधे रास्ते पर एक चिड़चिड़े साही ने रास्ता रोक लिया। वह बोला, 'कोई आगे नहीं जाएगा, जब तक कोई यह न बता दे कि मैं किस चीज़ पर बैठा हूँ।'",
-     "choices": ["Guess: a lost lantern!", "Tickle him (politely)", "Offer him a picnic invite instead"],
-     "choices_hi": ["अंदाज़ा लगाओ: एक खोई हुई लालटेन!", "उसे (शिष्टता से) गुदगुदी करो", "उसे पिकनिक का निमंत्रण दो"]},
-    {"scene": "🦔💡", "art": "a laughing hedgehog rolling aside to reveal a warm glowing lantern, a delighted toddler clapping, fireflies waking up", "bg": ["#2b1a08", "#6b4a12"],
-     "text": "Well! To {choice} — the hedgehog burst out laughing and rolled aside, and there it was: the very first Moonlight Lantern, warm and glowing. 'Take it,' he said. 'You earned it fair and square.'",
-     "text_hi": "वाह! {choice_hi} — साही हँसते-हँसते लुढ़ककर एक ओर हो गया, और वहाँ थी: सबसे पहली चाँदनी लालटेन, गरम और जगमगाती। वह बोला, 'इसे ले लो, तुमने यह सच में कमाई है।'",
-     "choices": ["Carry it high so all can see", "Let Pip carry it proudly", "Light the path lanterns as they go"],
-     "choices_hi": ["इसे ऊँचा उठाकर चलो ताकि सब देखें", "पिप को गर्व से इसे उठाने दो", "रास्ते की लालटेनें जलाते हुए चलो"]},
-    {"scene": "🎉🌕", "art": "a moonlight picnic on a big leaf with animal friends, glowing lanterns all around, a toddler raising a tiny cup under a full moon", "bg": ["#0b1035", "#3d348b"],
-     "text": "And so, by choosing to {choice}, {hero} reached the Moonlight Picnic just as the moon rose — every lantern lit, every friend gathered, and a tiny feast laid out on a leaf. Pip raised a thimble. 'To {hero},' he said, 'who steered the whole adventure.' THE END.",
-     "text_hi": "और इस तरह, {choice_hi} चुनकर, {hero} ठीक चाँद निकलते समय चाँदनी पिकनिक तक पहुँच गई — हर लालटेन जली हुई, हर दोस्त इकट्ठा, और एक पत्ते पर सजी छोटी-सी दावत। पिप ने अंगुश्ताना उठाया और बोला, 'यह {hero} के नाम, जिसने पूरी यात्रा की दिशा तय की।' समाप्त।",
-     "choices": [], "choices_hi": []},
+ {"scene": "🌅🦁", "art": "a toddler discovering a tiny wooden door at the bottom of a garden wall at golden sunrise, flowers and soft morning light", "bg": ["#f7b733", "#fc4a1a"],
+  "text": "One golden morning, Vamika tiptoed past the sleeping house and found a tiny door at the bottom of the garden wall — a door that had never been there before. From behind it came a very small, very polite knock.",
+  "text_hi": "एक सुनहरी सुबह, Vamika सोते हुए घर के पास से दबे पाँव निकली और बगीचे की दीवार के नीचे एक छोटा-सा दरवाज़ा देखा — ऐसा दरवाज़ा जो पहले कभी वहाँ नहीं था। उसके पीछे से बहुत छोटी, बहुत ही शिष्ट दस्तक सुनाई दी।",
+  "choices": ["Knock back, twice", "Open it just a crack", "Call out: 'Who's there?'"],
+  "choices_hi": ["दो बार दस्तक का जवाब दो", "दरवाज़ा थोड़ा-सा खोलो", "पुकारो: 'कौन है?'"]},
+ {"scene": "🚪✨", "art": "a small mouse in a waistcoat stepping out of a tiny glowing door carrying a huge rolled-up map, sparkles in the air", "bg": ["#2b1055", "#7597de"],
+  "text": "You {choice}. Out stepped Pip, a tiny mouse in a waistcoat, carrying a map almost bigger than himself. 'Tonight is the Lantern Festival,' he squeaked, 'but every lantern in the garden has gone out. Will you help me light them again?'",
+  "text_hi": "तुमने {choice_hi}। तभी बाहर आया पिप — एक छोटा-सा चूहा, कोट पहने, अपने से भी बड़ा नक्शा उठाए। 'आज रात लालटेन उत्सव है,' वह बोला, 'लेकिन बगीचे की सारी लालटेनें बुझ गई हैं। क्या तुम उन्हें फिर से जलाने में मेरी मदद करोगी?'",
+  "choices": ["Help Pip carry the map", "Ask what happened to the lanterns", "Hold Pip's paw and march on"],
+  "choices_hi": ["पिप का नक्शा उठाने में मदद करो", "पूछो कि लालटेनों को क्या हुआ", "पिप का पंजा पकड़कर आगे बढ़ो"]},
+ {"scene": "🏮🌙", "art": "a toddler and a small mouse walking a silver pebble path at dusk, sleepy fireflies with their lights off, owls watching from branches", "bg": ["#0f2027", "#2c5364"],
+  "text": "The map unrolled down a path of silver pebbles. Because you chose to {choice}, even the sleepy fireflies woke up to peek — though their lights were still off. High above, three owls blinked. 'Not far now,' said Pip. 'The Tulip Gate is just ahead.'",
+  "text_hi": "नक्शा चाँदी के कंकड़ों वाले रास्ते पर खुल गया। क्योंकि तुमने {choice_hi} चुना, सोए हुए जुगनू भी झाँकने लगे — हालाँकि उनकी रोशनी अभी भी बंद थी। ऊपर तीन उल्लू झपक रहे थे। 'बस, अब दूर नहीं,' पिप बोला। 'ट्यूलिप द्वार बस आगे है।'",
+  "choices": ["Tip-toe so the fireflies can rest", "Whisper hello to the owls", "Skip along the silver pebbles"],
+  "choices_hi": ["दबे पाँव चलो ताकि जुगनू आराम करें", "उल्लुओं को धीरे से नमस्ते कहो", "चाँदी के कंकड़ों पर उछलते हुए चलो"]},
+ {"scene": "🌷🦔", "art": "a cute grumbly hedgehog sitting in the middle of a path through tall tulips, blocking the way, an owl watching from a branch", "bg": ["#ee9ca7", "#a8e063"],
+  "text": "At the Tulip Gate sat Bruno the hedgehog, as round and grumbly as a rain cloud. 'Nobody passes,' he huffed, 'until somebody makes me laugh. Nobody has managed it in a hundred years!' (Hedgehogs are not very good at counting, but nobody told Bruno.)",
+  "text_hi": "ट्यूलिप द्वार पर बैठा था ब्रूनो साही — बारिश के बादल जैसा गोल और गुस्सैल। 'कोई आगे नहीं जाएगा,' वह बोला, 'जब तक कोई मुझे हँसा न दे। सौ सालों में कोई नहीं कर पाया!' (साही गिनती में अच्छे नहीं होते, लेकिन यह बात ब्रूनो को किसी ने नहीं बताई।)",
+  "choices": ["Tell Bruno a joke about a banana", "Tickle Bruno with a feather", "Do a silly dance"],
+  "choices_hi": ["ब्रूनो को केले वाला मज़ाक सुनाओ", "पंख से ब्रूनो को गुदगुदी करो", "एक मज़ेदार नाच दिखाओ"]},
+ {"scene": "📦🌿", "art": "a mysterious wooden box with a glowing keyhole hidden under giant tulip leaves, sparkles of suspense in the air", "bg": ["#134e5e", "#71b280"],
+  "text": "Bruno laughed so hard he rolled right over — and CRASH! Behind him, under the tulip leaves, something rustled inside a mysterious box. The box wiggled. The box squeaked. The box whispered, 'Please don't open me before the count of three!'",
+  "text_hi": "ब्रूनो इतना हँसा कि लुढ़क गया — और धड़ाम! उसके पीछे, ट्यूलिप के पत्तों के नीचे, एक रहस्यमय डिब्बा हिलने लगा। डिब्बा फड़फड़ाया। डिब्बा चीखा। डिब्बे ने फुसफुसाया, 'कृपया तीन गिनने से पहले मुझे मत खोलना!'",
+  "choices": ["Count to three together, slowly", "Peek through the keyhole first", "Knock politely and ask who's inside"],
+  "choices_hi": ["साथ में धीरे-धीरे तीन तक गिनो", "पहले चाबी के छेद से झाँको", "शिष्टता से दस्तक देकर पूछो, अंदर कौन है"]},
+ {"scene": "🐰🔑", "art": "a tiny baby hare tumbling out of an open wooden box hugging a big golden key, a delighted toddler clapping", "bg": ["#d1913c", "#5a7d2a"],
+  "text": "One… two… THREE! The lid popped open and out tumbled Tara, the tiniest hare in the garden, hugging a golden key. 'I was hiding from the dark,' she said. 'But you counted so kindly, I wasn't scared at all. This key opens the Lantern Tree!'",
+  "text_hi": "एक… दो… तीन! ढक्कन खुला और बाहर लुढ़क आई तारा — बगीचे की सबसे छोटी खरगोश — एक सुनहरी चाबी गले लगाए। 'मैं अँधेरे से छिप रही थी,' वह बोली। 'लेकिन तुमने इतने प्यार से गिना कि मुझे बिल्कुल डर नहीं लगा। यह चाबी लालटेन वृक्ष को खोलती है!'",
+  "choices": ["Give Tara a brave hug", "Ask Tara to lead the way", "Let Tara ride on the map"],
+  "choices_hi": ["तारा को बहादुरी भरी झप्पी दो", "तारा से रास्ता दिखाने को कहो", "तारा को नक्शे पर सवारी कराओ"]},
+ {"scene": "🌳🏮", "art": "a giant hollow tree filled with a hundred unlit paper lanterns, a toddler and a mouse looking up in wonder", "bg": ["#0f3443", "#34e89e"],
+  "text": "The golden key turned with a click like a tiny bell. Inside the hollow Lantern Tree hung a hundred lanterns — all polished, all ready, and all completely dark. 'They only light up,' whispered Pip, 'when the fireflies sing.' But the fireflies were still fast asleep…",
+  "text_hi": "सुनहरी चाबी छोटी घंटी जैसी आवाज़ के साथ घूमी। लालटेन वृक्ष के खोखले तने में सौ लालटेनें लटकी थीं — सब चमकदार, सब तैयार, और सब पूरी तरह बुझी हुई। 'ये तभी जलती हैं,' पिप फुसफुसाया, 'जब जुगनू गाते हैं।' लेकिन जुगनू अभी भी गहरी नींद में थे…",
+  "choices": ["Sing a soft lullaby to wake them", "Clap a happy rhythm", "Ask the owls to hoot the tune"],
+  "choices_hi": ["उन्हें जगाने के लिए धीमी लोरी गाओ", "खुशी भरी ताल बजाओ", "उल्लुओं से धुन गाने को कहो"]},
+ {"scene": "🎵✨", "art": "a hundred fireflies rising like slow fireworks into a great tree, the first paper lantern glowing gold", "bg": ["#1a1a40", "#b8860b"],
+  "text": "Because you chose to {choice}, one firefly blinked. Then two. Then a hundred tiny lights rose into the tree like slow fireworks — and the first lantern bloomed gold. 'It's working!' squeaked Pip, dancing on his toes.",
+  "text_hi": "क्योंकि तुमने {choice_hi} चुना, एक जुगनू झपका। फिर दो। फिर सौ छोटी रोशनियाँ धीमी आतिशबाज़ी की तरह पेड़ में उठ गईं — और पहली लालटेन सुनहरी जल उठी। 'हो रहा है!' पिप अपने पंजों पर नाचते हुए बोला।",
+  "choices": ["Dance with the fireflies", "Carry the first lantern carefully", "Cheer as loud as a mouse"],
+  "choices_hi": ["जुगनुओं के साथ नाचो", "पहली लालटेन को ध्यान से उठाओ", "चूहे जितनी ज़ोर से जयकार करो"]},
+ {"scene": "🌧️🍃", "art": "animal friends sheltering under one giant leaf in gentle rain, a toddler holding a glowing lantern high and dry, a rainbow appearing", "bg": ["#355c7d", "#6c9ab0"],
+  "text": "Just then — whoosh! A mischievous rain cloud squeezed over the garden and rained on the parade! Everyone huddled under one giant leaf. Vamika held the lantern high and dry, and Tara kept Pip's map safe tucked in her long ears. When the rain stopped… a rainbow arched right over the Lantern Tree.",
+  "text_hi": "तभी — फुहार! एक शरारती बारिश का बादल बगीचे पर बरस पड़ा! सब एक विशाल पत्ते के नीचे सिमट गए। वामिका ने लालटेन को ऊँचा और सूखा रखा, और तारा ने पिप का नक्शा अपने लंबे कानों में सुरक्षित रखा। जब बारिश रुकी… लालटेन वृक्ष के ऊपर इंद्रधनुष खिल गया।",
+  "choices": ["Splash in one tiny puddle", "Shake the raindrops off like a puppy", "Wave thank-you to the rainbow"],
+  "choices_hi": ["एक छोटी-सी पोखर में छपाक करो", "कुत्ते के बच्चे की तरह बारिश की बूँदें झाड़ो", "इंद्रधनुष को धन्यवाद में हाथ हिलाओ"]},
+ {"scene": "🎉🌕", "art": "a moonlight picnic under a tree full of glowing lanterns, animal friends sharing star-shaped biscuits, a hare dancing, full moon above", "bg": ["#0b1035", "#3d348b"],
+  "text": "Down the silver path came Bruno, carrying the very last lantern on his spikes — he had been guarding it all along. One by one, a hundred lanterns lit the garden, and under the full moon everyone shared berry juice and star-shaped biscuits. 'Same time next year?' asked Pip. And Vamika smiled the biggest smile in the whole garden. THE END",
+  "text_hi": "चाँदी के रास्ते से ब्रूनो आया, अपनी काँटेदार पीठ पर आखिरी लालटेन उठाए — वह पूरे समय उसकी रखवाली कर रहा था। एक-एक करके सौ लालटेनों ने बगीचा रोशन कर दिया, और पूर्णिमा के नीचे सबने बेर का रस और तारे-आकार के बिस्कुट बाँटे। 'अगले साल फिर?' पिप ने पूछा। और वामिका पूरे बगीचे की सबसे बड़ी मुस्कान मुस्कुराई। समाप्त",
+  "choices": ["Wave goodnight to everyone", "Save a biscuit for tomorrow", "Ask for one more story"],
+  "choices_hi": ["सबको शुभ रात्रि कहो", "कल के लिए एक बिस्कुट बचाओ", "एक और कहानी सुनने को कहो"]},
 ]
 
 # ---------------- game state ----------------
@@ -185,9 +206,13 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         data = json.loads(self.rfile.read(n) or b"{}")
         if self.path == "/api/vote":
-            i = str(data.get("choice"))
-            state["votes"][i] = state["votes"].get(i, 0) + 1
-            state["voters"] += 1
+            try: i = int(data.get("choice"))
+            except (TypeError, ValueError): i = -1
+            n_choices = len(state["current"]["choices"]) if state.get("current") else 0
+            if 0 <= i < n_choices:
+                k = str(i)
+                state["votes"][k] = state["votes"].get(k, 0) + 1
+                state["voters"] += 1
             self.send_json({"ok": True, "votes": state["votes"]})
         elif self.path == "/api/next":
             advance(); self.send_json(state)

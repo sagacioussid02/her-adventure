@@ -9,7 +9,18 @@
   /* The sketch IS the page: full-screen background, characters centre-frame,
      text floats over a soft scrim so it stays readable. */
   #artWrap{position:fixed;inset:0;z-index:-2}
-  #art{display:block;width:100%;height:100%;object-fit:cover}
+  #art{display:block;width:100%;height:100%;object-fit:cover;animation:kenburns 26s ease-in-out infinite alternate}
+  @keyframes kenburns{from{transform:scale(1) translate(0,0)}to{transform:scale(1.09) translate(-1.2%,-1.5%)}}
+  #sparkles{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+  #sparkles span{position:absolute;bottom:-4vh;border-radius:50%;background:radial-gradient(circle,#fff8d6 0%,rgba(255,248,214,0) 70%);opacity:0;animation:rise linear infinite}
+  @keyframes rise{0%{transform:translateY(0);opacity:0}12%{opacity:.85}85%{opacity:.6}100%{transform:translateY(-108vh);opacity:0}}
+  @keyframes turnIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+  #cheer{position:fixed;inset:0;z-index:5;display:none;align-items:center;justify-content:center;text-align:center;
+    background:radial-gradient(ellipse at center, rgba(24,12,44,.25), rgba(24,12,44,.55));padding:4vh 6vw}
+  #cheer.show{display:flex}
+  #cheer .big{font-size:6.2vh;font-weight:800;color:#ffe9a8;text-shadow:0 3px 18px rgba(0,0,0,.65);animation:pop .6s ease}
+  #cheer .sub{font-size:3.4vh;color:#fff;margin-top:1.5vh;text-shadow:0 2px 10px rgba(0,0,0,.6);animation:pop .6s ease}
+  @keyframes pop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
   #scrim{position:fixed;inset:0;z-index:-1;pointer-events:none;
     background:radial-gradient(ellipse at center, transparent 42%, rgba(24,12,44,.38) 100%),
                linear-gradient(180deg, rgba(24,12,44,.30), transparent 30%, transparent 58%, rgba(24,12,44,.55))}
@@ -28,6 +39,8 @@
 <div id="scene">📖</div>
 <div id="artWrap" style="display:none"><img id="art" alt="Storybook illustration for this chapter"></div>
 <div id="scrim" style="display:none"></div>
+<div id="sparkles"></div>
+<div id="cheer"><div><div class="big" id="cheerBig"></div><div class="sub" id="cheerSub"></div></div></div>
 <div id="text">Loading the story…</div>
 <div id="textHi"></div>
 <div id="choices"></div>
@@ -63,15 +76,32 @@ async function refresh(){
     document.body.style.setProperty('--bg1',c.bg[0]); document.body.style.setProperty('--bg2',c.bg[1]); }
   $('scene').textContent=c.scene; $('text').textContent=c.text; $('textHi').textContent=c.text_hi||'';
   $('choices').innerHTML=c.choices.map((t,i)=>`<div class="choice">${t}${c.choices_hi&&c.choices_hi[i]?`<span class="hi">${c.choices_hi[i]}</span>`:''}<span class="votes">${(s.votes[i]||0)} votes</span></div>`).join('');
-  $('meta').textContent=`Chapter ${s.chapter+1} of 6 · ${s.voters} votes cast`;
+  $('meta').textContent=`Chapter ${s.chapter+1} of 10 · ${s.voters} votes cast`;
+  if(window._lastCh!==s.chapter){ window._lastCh=s.chapter;
+    for(const id of ['scene','text','textHi','choices']){ const el=$(id); el.style.animation='none'; void el.offsetWidth; el.style.animation='turnIn .7s ease'; } }
 }
-async function next(){ await fetch('/api/next',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); refresh(); }
+const CHEERS=[["Great choosing, family! ⭐","कितना बढ़िया चुनाव, परिवार!"],
+["What a team! 🎉","क्या टीम है! वाह!"],
+["Vamika loved that one! 💛","वामिका को यह बहुत पसंद आया!"],
+["Bravo! The story sparkles because of you ✨","वाह! कहानी आपकी वजह से चमक रही है"],
+["Superb vote, storytellers! 🌟","शानदार वोट, कहानीकारों!"],
+["Onward, brave adventurers! 🗺️","आगे बढ़ो, बहादुर यात्रियों!"]];
+let cheerIdx=0;
+function showCheer(){ const c=CHEERS[cheerIdx++%CHEERS.length];
+  $('cheerBig').textContent=c[0]; $('cheerSub').textContent=c[1];
+  const el=$('cheer'); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  setTimeout(()=>el.classList.remove('show'), 3800); }
+async function next(){ await fetch('/api/next',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); showCheer(); refresh(); }
 async function restart(){ await fetch('/api/restart',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); $('book').style.display='none'; $('next').style.display='inline-block'; refresh(); }
 async function exportBook(){
   const d=await (await fetch('/api/export')).json();
   const pages=d.history.map((h,i)=>`<section><div style="font-size:64px">${h.scene}</div>${h.art_url?`<img src="${h.art_url}" style="max-width:100%;border-radius:16px">`:''}<h2>Chapter ${i+1}</h2><p>${h.text}</p>${h.text_hi?`<p style="color:#8a5a13">${h.text_hi}</p>`:''}${h.winning_choice?`<p><em>The family chose: ${h.winning_choice}</em></p>`:''}</section>`).join('');
   const w=window.open('','_blank'); w.document.write(`<title>${d.hero}'s Adventure</title><style>body{font-family:Georgia,serif;max-width:640px;margin:40px auto;padding:0 20px}section{page-break-after:always;text-align:center}p{font-size:18px;line-height:1.6}</style><h1 style="text-align:center">${d.hero} and the Moonlight Picnic</h1>${pages}<p style="text-align:center">Print this page → Save as PDF. THE END 🌕</p>`); w.document.close();
 }
+(function(){ const box=$('sparkles'); for(let i=0;i<22;i++){ const sp=document.createElement('span');
+  const sz=6+Math.random()*16; sp.style.width=sp.style.height=sz+'px';
+  sp.style.left=(Math.random()*100)+'vw'; sp.style.animationDuration=(9+Math.random()*14)+'s';
+  sp.style.animationDelay=(-Math.random()*18)+'s'; box.appendChild(sp); } })();
 setInterval(refresh,1500); refresh();
 // Narration: Hindi by default (toggle above; ?silent=1 turns it off). Reads each new chapter once.
 let lastText='';
