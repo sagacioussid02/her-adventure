@@ -25,37 +25,50 @@ HERE = Path(__file__).parent
 BIBLE = json.loads((HERE / "story.json").read_text())
 TOTAL_CHAPTERS = 6
 
+# Storybook art: every chapter gets a soft watercolor picture-book sketch
+# (never realistic). Character + style strings stay identical across chapters
+# so Vamika and Pip look like themselves throughout the book.
+ART_CHARACTER = "Vamika, a cute 1-year-old toddler girl with short dark hair wearing yellow pyjamas, and Pip, a small polite mouse wearing a brown waistcoat"
+ART_STYLE = "soft watercolor children's picture-book illustration, hand-drawn, warm gentle colours, whimsical classic storybook charm, no text, no words"
+
+def art_url(art, chapter):
+    """Free keyless image service; the page hides the image if it fails."""
+    prompt = f"{art}, {ART_CHARACTER}, {ART_STYLE}"
+    from urllib.parse import quote
+    return (f"https://image.pollinations.ai/prompt/{quote(prompt)}"
+            f"?width=1024&height=576&seed={chapter * 7 + 3}&nologo=true")
+
 # ---------------- demo story beats ----------------
 # Each beat: scene emoji, background gradient (top, bottom), English text,
 # Hindi text, 3 choices in both languages. {choice} / {choice_hi} are
 # replaced with the winning choice from the previous chapter.
 DEMO_BEATS = [
-    {"scene": "🌅🦁", "bg": ["#3a2b0f", "#8a5a13"],
+    {"scene": "🌅🦁", "art": "a toddler discovering a tiny wooden door at the bottom of a garden wall at golden sunrise, flowers and soft morning light", "bg": ["#3a2b0f", "#8a5a13"],
      "text": "One golden morning, {hero} tiptoed past the sleeping house and found a tiny door at the bottom of the garden wall — a door that had never been there before. From behind it came a very small, very polite knock.",
      "text_hi": "एक सुनहरी सुबह, {hero} सोते हुए घर के पास से दबे पाँव निकली और बगीचे की दीवार के नीचे एक छोटा-सा दरवाज़ा देखा — ऐसा दरवाज़ा जो पहले कभी वहाँ नहीं था। उसके पीछे से बहुत छोटी, बहुत ही शिष्ट दस्तक सुनाई दी।",
      "choices": ["Knock back, twice", "Open it just a crack", "Call out: 'Who's there?'"],
      "choices_hi": ["दो बार दस्तक का जवाब दो", "दरवाज़ा थोड़ा-सा खोलो", "पुकारो: 'कौन है?'"]},
-    {"scene": "🚪✨", "bg": ["#241345", "#5b2a86"],
+    {"scene": "🚪✨", "art": "a small mouse in a waistcoat stepping out of a tiny glowing door carrying a huge rolled-up map, sparkles in the air", "bg": ["#241345", "#5b2a86"],
      "text": "Because she chose to {choice}, the little door swung wide — and out stepped Pip the mouse, wearing a waistcoat and carrying a map bigger than himself. 'The Moonlight Picnic is tonight,' he squeaked, 'but the lanterns have all gone out!'",
      "text_hi": "क्योंकि उसने {choice_hi} चुना, छोटा-सा दरवाज़ा पूरा खुल गया — और बाहर निकला पिप चूहा, वास्कट पहने, अपने से बड़ा नक्शा उठाए। वह बोला, 'आज रात चाँदनी पिकनिक है, लेकिन सारी लालटेनें बुझ गई हैं!'",
      "choices": ["Help relight the lanterns", "Ask who blew them out", "Share her breakfast first"],
      "choices_hi": ["लालटेनें फिर से जलाने में मदद करो", "पूछो कि लालटेनें किसने बुझाईं", "पहले अपना नाश्ता बाँटो"]},
-    {"scene": "🏮🌙", "bg": ["#0d1b3e", "#7a4416"],
+    {"scene": "🏮🌙", "art": "a toddler and a small mouse walking a pebble path at dusk carrying an unlit lantern, sleepy fireflies and owls in the trees", "bg": ["#0d1b3e", "#7a4416"],
      "text": "So {hero} decided to {choice}. Pip clapped his paws. Together they set off down the Path of Pebbles, where the fireflies were still asleep and the owls were just going to bed.",
      "text_hi": "तो {hero} ने {choice_hi} तय किया। पिप ने अपने पंजे बजाए। दोनों साथ-साथ कंकड़ों वाले रास्ते पर चल पड़े, जहाँ जुगनू अभी सो रहे थे और उल्लू बस सोने जा रहे थे।",
      "choices": ["Wake the fireflies gently", "Follow the owl's snore", "Take the shortcut through the tulips"],
      "choices_hi": ["जुगनुओं को प्यार से जगाओ", "उल्लू के खर्राटों की दिशा में चलो", "ट्यूलिपों के बीच से छोटा रास्ता लो"]},
-    {"scene": "🌷🦉", "bg": ["#3e1030", "#2e5d33"],
+    {"scene": "🌷🦉", "art": "a grumbly but cute hedgehog sitting in the middle of a path through tall tulips, blocking the way, an owl watching from a branch", "bg": ["#3e1030", "#2e5d33"],
      "text": "To {choice} turned out to be exactly right — almost. Halfway down the path, a grumbly hedgehog blocked the way. 'No one passes,' he huffed, 'until someone guesses what I'm sitting on.'",
      "text_hi": "{choice_hi} बिल्कुल सही साबित हुआ — लगभग। आधे रास्ते पर एक चिड़चिड़े साही ने रास्ता रोक लिया। वह बोला, 'कोई आगे नहीं जाएगा, जब तक कोई यह न बता दे कि मैं किस चीज़ पर बैठा हूँ।'",
      "choices": ["Guess: a lost lantern!", "Tickle him (politely)", "Offer him a picnic invite instead"],
      "choices_hi": ["अंदाज़ा लगाओ: एक खोई हुई लालटेन!", "उसे (शिष्टता से) गुदगुदी करो", "उसे पिकनिक का निमंत्रण दो"]},
-    {"scene": "🦔💡", "bg": ["#2b1a08", "#6b4a12"],
+    {"scene": "🦔💡", "art": "a laughing hedgehog rolling aside to reveal a warm glowing lantern, a delighted toddler clapping, fireflies waking up", "bg": ["#2b1a08", "#6b4a12"],
      "text": "Well! To {choice} — the hedgehog burst out laughing and rolled aside, and there it was: the very first Moonlight Lantern, warm and glowing. 'Take it,' he said. 'You earned it fair and square.'",
      "text_hi": "वाह! {choice_hi} — साही हँसते-हँसते लुढ़ककर एक ओर हो गया, और वहाँ थी: सबसे पहली चाँदनी लालटेन, गरम और जगमगाती। वह बोला, 'इसे ले लो, तुमने यह सच में कमाई है।'",
      "choices": ["Carry it high so all can see", "Let Pip carry it proudly", "Light the path lanterns as they go"],
      "choices_hi": ["इसे ऊँचा उठाकर चलो ताकि सब देखें", "पिप को गर्व से इसे उठाने दो", "रास्ते की लालटेनें जलाते हुए चलो"]},
-    {"scene": "🎉🌕", "bg": ["#0b1035", "#3d348b"],
+    {"scene": "🎉🌕", "art": "a moonlight picnic on a big leaf with animal friends, glowing lanterns all around, a toddler raising a tiny cup under a full moon", "bg": ["#0b1035", "#3d348b"],
      "text": "And so, by choosing to {choice}, {hero} reached the Moonlight Picnic just as the moon rose — every lantern lit, every friend gathered, and a tiny feast laid out on a leaf. Pip raised a thimble. 'To {hero},' he said, 'who steered the whole adventure.' THE END.",
      "text_hi": "और इस तरह, {choice_hi} चुनकर, {hero} ठीक चाँद निकलते समय चाँदनी पिकनिक तक पहुँच गई — हर लालटेन जली हुई, हर दोस्त इकट्ठा, और एक पत्ते पर सजी छोटी-सी दावत। पिप ने अंगुश्ताना उठाया और बोला, 'यह {hero} के नाम, जिसने पूरी यात्रा की दिशा तय की।' समाप्त।",
      "choices": [], "choices_hi": []},
@@ -84,7 +97,8 @@ def make_chapter(idx, last_choice, last_choice_hi):
     text_hi = beat["text_hi"].replace("{hero}", BIBLE["hero"])
     text_hi = text_hi.replace("{choice_hi}", last_choice_hi or "शुरुआत")
     return {"scene": beat["scene"], "bg": beat["bg"], "text": text,
-            "text_hi": text_hi, "choices": beat["choices"], "choices_hi": beat["choices_hi"]}
+            "text_hi": text_hi, "choices": beat["choices"], "choices_hi": beat["choices_hi"],
+            "art_url": art_url(beat["art"], idx)}
 
 def llm_chapter(idx, last_choice):
     """LLM mode: one bilingual chapter, JSON out. Wire image-gen here if you want it."""
@@ -96,10 +110,11 @@ def llm_chapter(idx, last_choice):
         f"The family just voted for: {last_choice or '(start)'}\n"
         f"Write chapter {idx+1} of {TOTAL_CHAPTERS}: 2-3 short sentences, warm tone, "
         f"hero is {BIBLE['hero']}. Also give a natural Hindi (Devanagari) translation of the text and of each choice, "
-        f"and two hex colours for a background gradient that matches the scene's mood. "
+        f"and two hex colours for a background gradient that matches the scene's mood, "
+        f"plus 'art': one sentence describing a storybook illustration of this chapter's key moment. "
         + ("End the story happily, no choices." if idx == TOTAL_CHAPTERS - 1 else
            "End with exactly 3 short choices for what happens next.") +
-        '\nReply ONLY as JSON: {"scene": "<2-3 emojis>", "bg": ["#111111","#222222"], "text": "...", "text_hi": "...", "choices": ["...","...","..."], "choices_hi": ["...","...","..."]}'
+        '\nReply ONLY as JSON: {"scene": "<2-3 emojis>", "bg": ["#111111","#222222"], "art": "<one-sentence illustration description>", "text": "...", "text_hi": "...", "choices": ["...","...","..."], "choices_hi": ["...","...","..."]}'
     )
     req = urllib.request.Request(
         "https://api.openai.com/v1/chat/completions",
@@ -115,6 +130,7 @@ def llm_chapter(idx, last_choice):
     ch.setdefault("text_hi", "")
     ch.setdefault("choices_hi", [])
     ch.setdefault("bg", ["#1b1035", "#3d348b"])
+    ch["art_url"] = art_url(ch.get("art") or ch["text"][:120], idx)
     return ch
 
 def start_game():
@@ -132,6 +148,7 @@ def advance():
         if wi < len(cur.get("choices_hi") or []):
             winner_hi = cur["choices_hi"][wi]
     state["history"].append({"scene": cur["scene"], "text": cur["text"],
+                             "art_url": cur.get("art_url", ""),
                              "text_hi": cur.get("text_hi", ""),
                              "winning_choice": winner, "winning_choice_hi": winner_hi})
     nxt = state["chapter"] + 1
