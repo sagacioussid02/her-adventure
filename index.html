@@ -45,7 +45,7 @@
 <div id="textHi"></div>
 <div id="choices"></div>
 <button id="next" onclick="next()">Go with the winner →</button>
-<button id="book" style="display:none" onclick="exportBook()">📕 Download our storybook</button>
+<button id="book" style="display:none" onclick="exportBook()">📕 Get the storybook (PDF)</button>
 <button onclick="restart()">↺ New story</button>
 <button id="langBtn" onclick="toggleLang()">🔊 Narration: Hindi</button>
 <div id="join"><img id="qr" alt="QR code — scan to join on your phone"><div id="qrCaption"></div></div>
@@ -65,8 +65,9 @@ async function refresh(){
   if(s.finished){ document.body.style.background='linear-gradient(180deg,#0b1035,#3d348b)';
     document.body.style.setProperty('--bg1','#0b1035'); document.body.style.setProperty('--bg2','#3d348b');
     $('artWrap').style.display='none'; $('scrim').style.display='none';
-    $('scene').textContent='🌕🎉'; $('text').textContent='THE END — what an adventure. Download your family\u2019s storybook below.';
-    $('textHi').textContent='समाप्त — कितनी शानदार यात्रा रही! नीचे से अपने परिवार की कहानी-पुस्तक डाउनलोड करें।';
+    $('scene').textContent='🌕🎉';
+    $('text').textContent=`THE END — tonight's story was: \u201C${s.title||'Our Adventure'}\u201D`;
+    $('textHi').textContent=`समाप्त — आज की कहानी थी: \u201C${s.title_hi||''}\u201D नीचे से अपने परिवार की कहानी-पुस्तक (PDF) लें।`;
     $('choices').innerHTML=''; $('next').style.display='none'; $('book').style.display='inline-block'; $('meta').textContent=''; return; }
   const c=s.current; if(!c) return;
   if(c.art_url&&lastArt!==c.art_url){ lastArt=c.art_url; const im=$('art'), w=$('artWrap'); w.style.display='none'; $('scrim').style.display='none';
@@ -96,7 +97,7 @@ async function restart(){ await fetch('/api/restart',{method:'POST',headers:{'Co
 async function exportBook(){
   const d=await (await fetch('/api/export')).json();
   const pages=d.history.map((h,i)=>`<section><div style="font-size:64px">${h.scene}</div>${h.art_url?`<img src="${h.art_url}" style="max-width:100%;border-radius:16px">`:''}<h2>Chapter ${i+1}</h2><p>${h.text}</p>${h.text_hi?`<p style="color:#8a5a13">${h.text_hi}</p>`:''}${h.winning_choice?`<p><em>The family chose: ${h.winning_choice}</em></p>`:''}</section>`).join('');
-  const w=window.open('','_blank'); w.document.write(`<title>${d.hero}'s Adventure</title><style>body{font-family:Georgia,serif;max-width:640px;margin:40px auto;padding:0 20px}section{page-break-after:always;text-align:center}p{font-size:18px;line-height:1.6}</style><h1 style="text-align:center">${d.hero} and the Moonlight Picnic</h1>${pages}<p style="text-align:center">Print this page → Save as PDF. THE END 🌕</p>`); w.document.close();
+  const w=window.open('','_blank'); w.document.write(`<title>${d.title||"Our Adventure"}</title><style>body{font-family:Georgia,serif;max-width:640px;margin:40px auto;padding:0 20px}section{page-break-after:always;text-align:center}p{font-size:18px;line-height:1.6}.cover{padding-top:22vh}</style><section class="cover"><div style="font-size:72px">📕🌕</div><h1 style="font-size:34px">${d.title||"Our Adventure"}</h1><h2 style="color:#8a5a13;font-weight:normal">${d.title_hi||""}</h2><p><em>A story the whole family chose together, starring ${d.hero}</em></p></section>${pages}<p style="text-align:center">Print this page → Save as PDF. THE END 🌕</p>`); w.document.close();
 }
 (function(){ const box=$('sparkles'); for(let i=0;i<22;i++){ const sp=document.createElement('span');
   const sz=6+Math.random()*16; sp.style.width=sp.style.height=sz+'px';

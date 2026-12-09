@@ -133,6 +133,7 @@ def llm_chapter(idx, last_choice):
         f"hero is {BIBLE['hero']}. Also give a natural Hindi (Devanagari) translation of the text and of each choice, "
         f"and two hex colours for a background gradient that matches the scene's mood, "
         f"plus 'art': one sentence describing a storybook illustration of this chapter's key moment. "
+        + ("Also include 'title' and 'title_hi': a magical storybook title for the WHOLE story, in English and in Hindi (Devanagari). " if idx == 0 else "")
         + ("End the story happily, no choices." if idx == TOTAL_CHAPTERS - 1 else
            "End with exactly 3 short choices for what happens next.") +
         '\nReply ONLY as JSON: {"scene": "<2-3 emojis>", "bg": ["#111111","#222222"], "art": "<one-sentence illustration description>", "text": "...", "text_hi": "...", "choices": ["...","...","..."], "choices_hi": ["...","...","..."]}'
@@ -152,10 +153,16 @@ def llm_chapter(idx, last_choice):
     ch.setdefault("choices_hi", [])
     ch.setdefault("bg", ["#1b1035", "#3d348b"])
     ch["art_url"] = art_url(ch.get("art") or ch["text"][:120], idx)
+    if idx == 0 and ch.get("title"):
+        state["title"] = ch["title"]; state["title_hi"] = ch.get("title_hi", "")
     return ch
 
+DEMO_TITLE = "Vamika and the Night of a Hundred Lanterns"
+DEMO_TITLE_HI = "वामिका और सौ लालटेनों की रात"
+
 def start_game():
-    state.update(chapter=0, history=[], votes={}, voters=0, finished=False)
+    state.update(chapter=0, history=[], votes={}, voters=0, finished=False,
+                 title=DEMO_TITLE, title_hi=DEMO_TITLE_HI)
     state["current"] = make_chapter(0, None, None)
 
 def advance():
@@ -200,7 +207,8 @@ class H(BaseHTTPRequestHandler):
         if self.path in ("/", "/index.html"): self.send_file("index.html")
         elif self.path.startswith("/phone"): self.send_file("phone.html")
         elif self.path == "/api/state": self.send_json(state)
-        elif self.path == "/api/export": self.send_json({"history": state["history"], "hero": BIBLE["hero"]})
+        elif self.path == "/api/export": self.send_json({"history": state["history"], "hero": BIBLE["hero"],
+            "title": state.get("title", DEMO_TITLE), "title_hi": state.get("title_hi", DEMO_TITLE_HI)})
         else: self.send_json({"error": "not found"}, 404)
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
