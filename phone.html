@@ -18,7 +18,7 @@
 let vid=localStorage.getItem('cha_voter');
 if(!vid){ vid='v-'+Math.random().toString(36).slice(2,10)+Date.now().toString(36); localStorage.setItem('cha_voter',vid); }
 let myName=localStorage.getItem('cha_name')||'';
-let joined=false, myVoteChapter=-1, myVoteChoice=-1;
+let joined=false, myVoteChapter=-1, myVoteChoice=-1, joinRendered=false;
 const $=id=>document.getElementById(id);
 async function post(p,body){ return (await fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})})).json(); }
 async function join(name){
@@ -34,10 +34,16 @@ async function refresh(){
   const nPlayers=Object.keys(s.players||{}).length;
   if(!joined){
     $('scene').textContent='👋'; $('title').textContent='Join the game!';
-    $('main').innerHTML=`<input id="name" placeholder="Your name" maxlength="24" value="${myName.replace(/"/g,'&quot;')}"><button onclick="join(document.getElementById('name').value.trim()||'Player')">Join 🎉</button>`;
+    // Render the join form ONCE: rebuilding it on every poll destroys the focused
+    // input and makes the phone keyboard pop up and vanish while typing.
+    if(!joinRendered || !document.getElementById('name')){
+      $('main').innerHTML=`<input id="name" placeholder="Your name" maxlength="24" autocomplete="name" enterkeyhint="go" value="${myName.replace(/"/g,'&quot;')}"><button onclick="join(document.getElementById('name').value.trim()||'Player')">Join 🎉</button>`;
+      joinRendered=true;
+    }
     $('note').textContent='One phone = one player = one vote per chapter. You can join from anywhere — no same-Wi-Fi needed.';
     return;
   }
+  joinRendered=false;
   if(s.phase==='lobby'){
     $('scene').textContent='🎉'; $('title').textContent=`You're in, ${myName}!`;
     $('main').innerHTML=''; $('note').textContent=`${nPlayers} player${nPlayers>1?'s':''} joined. Waiting for the host to start the story on the TV…`;
