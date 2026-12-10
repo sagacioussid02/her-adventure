@@ -9,8 +9,27 @@
   /* The sketch IS the page: full-screen background, characters centre-frame,
      text floats over a soft scrim so it stays readable. */
   #artWrap{position:fixed;inset:0;z-index:-2}
-  #art{display:block;width:100%;height:100%;object-fit:cover;animation:kenburns 26s ease-in-out infinite alternate}
-  @keyframes kenburns{from{transform:scale(1) translate(0,0)}to{transform:scale(1.09) translate(-1.2%,-1.5%)}}
+  #art{display:block;width:100%;height:100%;object-fit:cover;animation:kenburns 18s ease-in-out infinite alternate}
+  @keyframes kenburns{from{transform:scale(1.03) translate(0,0)}to{transform:scale(1.2) translate(-2.2%,-2.6%)}}
+  /* Playing layout: the picture owns the screen. Story text becomes a
+     subtitle-style dock at the bottom, QR shrinks to a corner badge,
+     controls shrink to a quiet top strip, lobby sparkles turn off. */
+  body.playing #sparkles{display:none}
+  body.playing #scene{position:fixed;top:1.5vh;left:2.5vw;z-index:2;font-size:6vh;text-shadow:0 2px 14px rgba(0,0,0,.55)}
+  body.playing #dock{position:fixed;left:0;right:0;bottom:0;z-index:2;padding:8vh 6vw 2.2vh;
+    background:linear-gradient(180deg,transparent,rgba(18,8,36,.55) 35%,rgba(18,8,36,.9))}
+  body.playing #text{font-size:2.9vh;margin-top:0}
+  body.playing #join{position:fixed;top:10px;right:10px;z-index:3;margin:0}
+  body.playing #join img{width:62px;height:62px;padding:4px;opacity:.94}
+  body.playing #join div{display:none}
+  body.playing #controls{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:3;white-space:nowrap}
+  body.playing #controls button{font-size:1.7vh;padding:8px 16px;margin-top:0;opacity:.94}
+  #transition{position:fixed;inset:0;z-index:6;display:none;align-items:center;justify-content:center;text-align:center;
+    background:radial-gradient(ellipse at center, rgba(24,12,44,.42), rgba(24,12,44,.8));padding:4vh 6vw}
+  #transition.show{display:flex}
+  #transition .big{font-size:5.6vh;font-weight:800;color:#ffe9a8;text-shadow:0 3px 18px rgba(0,0,0,.65);animation:pop .6s ease}
+  #transition .para{font-size:3.1vh;color:#fff;margin-top:2vh;line-height:1.5;text-shadow:0 2px 10px rgba(0,0,0,.6);animation:pop .6s ease}
+  #transition .chr{font-size:2.7vh;color:#ffd166;margin-top:1.6vh;animation:pop .6s ease}
   #sparkles{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
   #sparkles span{position:absolute;bottom:-4vh;border-radius:50%;background:radial-gradient(circle,#fff8d6 0%,rgba(255,248,214,0) 70%);opacity:0;animation:rise linear infinite}
   @keyframes rise{0%{transform:translateY(0);opacity:0}12%{opacity:.85}85%{opacity:.6}100%{transform:translateY(-108vh);opacity:0}}
@@ -42,16 +61,21 @@
 <canvas id="fx" style="position:fixed;inset:0;z-index:0;pointer-events:none"></canvas>
 <div id="sparkles"></div>
 <div id="cheer"><div><div class="big" id="cheerBig"></div><div class="sub" id="cheerSub"></div></div></div>
-<div id="text">Loading the story…</div>
-<div id="textHi"></div>
-<div id="choices"></div>
+<div id="transition"><div><div class="big" id="transBig"></div><div class="para" id="transPara"></div><div class="chr" id="transCheer"></div></div></div>
+<div id="controls">
 <button id="startBtn" style="display:none" onclick="startStory()">▶ Start the story</button>
 <button id="next" onclick="next()">Go with the winner →</button>
 <button id="book" style="display:none" onclick="exportBook()">📕 Get the storybook (PDF)</button>
 <button onclick="restart()">↺ New story</button>
 <button id="langBtn" onclick="toggleLang()">🔊 Narration: Hindi</button>
+</div>
 <div id="join"><img id="qr" alt="QR code — scan to join on your phone"><div id="qrCaption"></div></div>
+<div id="dock">
+<div id="text">Loading the story…</div>
+<div id="textHi"></div>
+<div id="choices"></div>
 <div id="meta"></div>
+</div>
 <script>
 const $=id=>document.getElementById(id);
 let narrLang=localStorage.getItem('narrLang')||'hi';
@@ -65,7 +89,7 @@ async function refresh(){
   if(!qrSet){ const phoneUrl=location.origin+'/phone';
     $('qr').src='https://api.qrserver.com/v1/create-qr-code/?size=200x200&data='+encodeURIComponent(phoneUrl);
     $('qrCaption').textContent='📱 Scan to join & vote: '+phoneUrl; qrSet=true; }
-  if(s.phase==='lobby'){ document.body.style.background='linear-gradient(180deg,#2b1055,#7597de)';
+  if(s.phase==='lobby'){ document.body.classList.remove('playing'); document.body.style.background='linear-gradient(180deg,#2b1055,#7597de)';
     $('artWrap').style.display='none'; $('scrim').style.display='none';
     const names=Object.values(s.players||{});
     $('scene').textContent='📖✨'; $('text').textContent='Choose Her Adventure — join the game!';
@@ -78,7 +102,7 @@ async function refresh(){
     $('meta').textContent = names.length ? `${names.length} player${names.length>1?'s':''} joined — press Start when everyone's in` : 'No players yet';
     return; }
   $('startBtn').style.display='none';
-  if(s.finished){ document.body.style.background='linear-gradient(180deg,#0b1035,#3d348b)';
+  if(s.finished){ document.body.classList.remove('playing'); document.body.style.background='linear-gradient(180deg,#0b1035,#3d348b)';
     document.body.style.setProperty('--bg1','#0b1035'); document.body.style.setProperty('--bg2','#3d348b');
     $('artWrap').style.display='none'; $('scrim').style.display='none';
     $('scene').textContent='🌕🎉';
@@ -90,6 +114,7 @@ async function refresh(){
       localStorage.setItem('cha_games', String(parseInt(localStorage.getItem('cha_games')||'0',10)+1)); }
     return; }
   const c=s.current; if(!c) return;
+  document.body.classList.add('playing');
   const nPlayers=Object.keys(s.players||{}).length;
   if(c.art_url&&lastArt!==c.art_url){ lastArt=c.art_url; const im=$('art'), w=$('artWrap'); w.style.display='none'; $('scrim').style.display='none';
     im.onload=()=>{ w.style.display='block'; $('scrim').style.display='block'; };
@@ -104,8 +129,9 @@ async function refresh(){
   const waiting=Object.entries(s.players||{}).filter(([id])=>!((s.ballots||{})[id]!==undefined)).map(([,n])=>n);
   $('meta').textContent=`Chapter ${s.chapter+1} of 10 · ${s.voters} of ${denom} players voted${waiting.length&&!allIn?` · waiting for: ${waiting.join(', ')}`:''}${s.cost_usd?` · 💰 ≈ $${s.cost_usd.toFixed(3)} so far`:''}`;
   setFx(c);
-  if(denom>0 && s.voters>=denom && !s.finished && window._autoCh!==s.chapter){
-    window._autoCh=s.chapter; setTimeout(()=>{ if(window._autoCh===s.chapter) next(); }, 2500); }
+  if(allIn && window._transCh!==s.chapter){
+    window._transCh=s.chapter;
+    setTimeout(()=>{ if(window._transCh===s.chapter) showTransition(c, parseInt(winIdx,10)); }, 1000); }
   if(window._lastCh!==s.chapter){ window._lastCh=s.chapter;
     for(const id of ['scene','text','textHi','choices']){ const el=$(id); el.style.animation='none'; void el.offsetWidth; el.style.animation='turnIn .7s ease'; } }
 }
@@ -120,11 +146,27 @@ function showCheer(){ const c=CHEERS[cheerIdx++%CHEERS.length];
   $('cheerBig').textContent=c[0]; $('cheerSub').textContent=c[1];
   const el=$('cheer'); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   setTimeout(()=>el.classList.remove('show'), 3800); }
-async function next(){ await fetch('/api/next',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); showCheer(); refresh(); }
+const PARAPHRASES=["And just like that, the story takes a turn…",
+"Pip nods wisely — an excellent choice. Watch closely now…",
+"The lanterns flicker… something is about to happen!",
+"Brave, kind and clever — that's this family. Onwards…",
+"The garden holds its breath… here comes the next page!"];
+function showTransition(c, wi){
+  if(!c || !c.choices || !c.choices[wi]) return;
+  const cheer=CHEERS[cheerIdx++%CHEERS.length];
+  $('transBig').textContent=`🏆 The family chose: “${c.choices[wi]}”`;
+  $('transPara').textContent=PARAPHRASES[(window._transCh||0)%PARAPHRASES.length];
+  $('transCheer').textContent=`${cheer[0]} · ${cheer[1]}`;
+  const el=$('transition'); el.classList.add('show');
+  const ch=window._transCh;
+  setTimeout(()=>{ el.classList.remove('show'); if(window._transCh===ch) next(); }, 7000);
+}
+async function next(){ $('transition').classList.remove('show'); window._transCh=-99;
+  await fetch('/api/next',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); refresh(); }
 async function restart(){ const games=parseInt(localStorage.getItem('cha_games')||'0',10);
   const mode = games>=1 ? 'ai' : 'demo';   // first game: built-in story; after that: AI-written (server falls back if no key yet)
   await fetch('/api/restart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode})});
-  window._counted=false; window._autoCh=-1; $('book').style.display='none'; refresh(); }
+  window._counted=false; window._autoCh=-1; window._transCh=-99; $('transition').classList.remove('show'); $('book').style.display='none'; refresh(); }
 async function exportBook(){
   const d=await (await fetch('/api/export')).json();
   const pages=d.history.map((h,i)=>`<section class="page"><div style="font-size:64px">${h.scene}</div>${h.art_url?`<img crossorigin="anonymous" src="${h.art_url}" style="max-width:100%;border-radius:16px">`:''}<h2>Chapter ${i+1}</h2><p>${h.text}</p>${h.text_hi?`<p style="color:#8a5a13">${h.text_hi}</p>`:''}${h.winning_choice?`<p><em>The family chose: ${h.winning_choice}</em></p>`:''}</section>`).join('');
@@ -178,7 +220,7 @@ function setFx(c){
     : /🏮|firefl|lantern/.test(hay) ? 'fireflies'
     : /🌕|moon|night|star/.test(hay) ? 'stars'
     : /🍃|leaf|leaves/.test(hay) ? 'leaves' : 'sparkles';
-  const N = fxMode==='rain'?110 : fxMode==='stars'?70 : 46;
+  const N = fxMode==='rain'?140 : fxMode==='stars'?90 : 64;
   fxParts=Array.from({length:N},()=>({x:Math.random()*fxC.width, y:Math.random()*fxC.height,
     s:.4+Math.random()*1.4, v:.3+Math.random()*1.1, ph:Math.random()*6.28}));
 }
@@ -192,8 +234,8 @@ function setFx(c){
       fxX.fillStyle='rgba(255,255,255,.85)'; fxX.beginPath(); fxX.arc(p.x,p.y,2.2*p.s,0,6.28); fxX.fill(); }
     else if(fxMode==='fireflies'){ p.x+=Math.sin(p.ph)*.7; p.y+=Math.cos(p.ph*1.3)*.5;
       const tw=.35+.65*Math.abs(Math.sin(p.ph*1.7));
-      fxX.fillStyle=`rgba(255,214,110,${.75*tw})`; fxX.shadowColor='#ffd166'; fxX.shadowBlur=12*tw;
-      fxX.beginPath(); fxX.arc(p.x,p.y,2.4*p.s,0,6.28); fxX.fill(); fxX.shadowBlur=0; }
+      fxX.fillStyle=`rgba(255,214,110,${.85*tw})`; fxX.shadowColor='#ffd166'; fxX.shadowBlur=16*tw;
+      fxX.beginPath(); fxX.arc(p.x,p.y,3.1*p.s,0,6.28); fxX.fill(); fxX.shadowBlur=0; }
     else if(fxMode==='stars'){ const tw=.25+.75*Math.abs(Math.sin(p.ph));
       fxX.fillStyle=`rgba(255,246,200,${tw})`; fxX.beginPath(); fxX.arc(p.x,p.y% (fxC.height*.75),1.6*p.s,0,6.28); fxX.fill(); }
     else if(fxMode==='leaves'){ p.y+=.55*p.v; p.x+=Math.sin(p.ph)*1.1; if(p.y>fxC.height){p.y=-8;p.x=Math.random()*fxC.width;}

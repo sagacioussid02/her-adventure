@@ -50,18 +50,26 @@ async function refresh(){
     return;
   }
   if(s.finished){ $('scene').textContent='🌕'; $('title').textContent='THE END';
-    $('main').innerHTML='<p>Look at the TV for your storybook!</p>'; $('note').textContent=''; return; }
+    // Remote players get the whole story on their phone too, not just the TV.
+    $('main').innerHTML=(s.history||[]).map((h,i)=>`<div style="text-align:left;margin:18px 0"><div style="font-size:30px">${h.scene}</div><p style="line-height:1.55">${h.text}</p>${h.text_hi?`<p style="line-height:1.6;color:#ffe9a8">${h.text_hi}</p>`:''}${h.winning_choice?`<p><em>Family chose: ${h.winning_choice}</em></p>`:''}</div>`).join('')+'<p>📕 The storybook PDF is on the TV!</p>';
+    $('note').textContent=''; return; }
   const c=s.current; if(!c) return;
   if(c.bg&&c.bg.length===2) document.body.style.background=`linear-gradient(180deg,${c.bg[0]},${c.bg[1]})`;
-  $('scene').textContent=c.scene; $('title').textContent='What should Vamika do?';
+  $('scene').textContent=c.scene; $('title').textContent='What should Vami do?';
+  // The story itself, on every phone — remote family reads along, not just votes.
+  const storyHtml=`${c.art_url?`<img src="${c.art_url}" style="width:100%;border-radius:14px;margin-bottom:10px">`:''}<p style="text-align:left;line-height:1.55;font-size:17px">${c.text}</p>${c.text_hi?`<p style="text-align:left;line-height:1.6;color:#ffe9a8">${c.text_hi}</p>`:''}`;
+  const denom=s.expected||nPlayers, allIn=denom>0 && s.voters>=denom;
+  let winnerHtml='';
+  if(allIn){ const wi=Object.keys(s.votes).reduce((a,b)=> (s.votes[a]||0)>=(s.votes[b]||0)?a:b);
+    winnerHtml=`<p style="font-size:19px;color:#ffd166">🏆 The family chose: “${c.choices[wi]}” — here comes the next page…</p>`; }
   if((s.ballots||{})[vid]!==undefined) myVoteChapter=s.chapter;   // server remembers my vote across reloads
   if(myVoteChapter===s.chapter){
-    $('main').innerHTML='';
-    $('note').textContent=`Vote locked in ✓ — ${s.voters} of ${nPlayers} players have voted. Watch the TV!`;
+    $('main').innerHTML=storyHtml+winnerHtml;
+    $('note').textContent=`Vote locked in ✓ — ${s.voters} of ${denom} players have voted.`;
     return;
   }
-  $('main').innerHTML=c.choices.map((t,i)=>`<button onclick="vote(${i},${s.chapter})" id="b${i}">${t}${c.choices_hi&&c.choices_hi[i]?`<span class="hi">${c.choices_hi[i]}</span>`:''}</button>`).join('');
-  $('note').textContent=`${s.voters} of ${nPlayers} players have voted. One vote per player — choose wisely!`;
+  $('main').innerHTML=storyHtml+c.choices.map((t,i)=>`<button onclick="vote(${i},${s.chapter})" id="b${i}">${t}${c.choices_hi&&c.choices_hi[i]?`<span class="hi">${c.choices_hi[i]}</span>`:''}</button>`).join('')+winnerHtml;
+  $('note').textContent=`${s.voters} of ${denom} players have voted. One vote per player — choose wisely!`;
 }
 async function vote(i,ch){
   const r=await post('/api/vote',{voter_id:vid,choice:i});
