@@ -39,6 +39,7 @@
 <div id="scene">📖</div>
 <div id="artWrap" style="display:none"><img id="art" alt="Storybook illustration for this chapter"></div>
 <div id="scrim" style="display:none"></div>
+<canvas id="fx" style="position:fixed;inset:0;z-index:0;pointer-events:none"></canvas>
 <div id="sparkles"></div>
 <div id="cheer"><div><div class="big" id="cheerBig"></div><div class="sub" id="cheerSub"></div></div></div>
 <div id="text">Loading the story…</div>
@@ -83,7 +84,8 @@ async function refresh(){
     $('scene').textContent='🌕🎉';
     $('text').textContent=`THE END — tonight's story was: \u201C${s.title||'Our Adventure'}\u201D`;
     $('textHi').textContent=`समाप्त — आज की कहानी थी: \u201C${s.title_hi||''}\u201D नीचे से अपने परिवार की कहानी-पुस्तक (PDF) लें।`;
-    $('choices').innerHTML=''; $('next').style.display='none'; $('book').style.display='inline-block'; $('meta').textContent='';
+    $('choices').innerHTML=''; $('next').style.display='none'; $('book').style.display='inline-block';
+    $('meta').textContent=`💰 Cost of tonight's story so far: ≈ $${(s.cost_usd||0).toFixed(3)} (AI chapters: ${(s.usage||{}).ai_chapters||0} · narration: ${Math.round(((s.usage||{}).tts_chars||0)/100)/10}k chars · pictures: free)`;
     if(!window._counted){ window._counted=true;
       localStorage.setItem('cha_games', String(parseInt(localStorage.getItem('cha_games')||'0',10)+1)); }
     return; }
@@ -100,7 +102,8 @@ async function refresh(){
   const winIdx = allIn ? Object.keys(s.votes).reduce((a,b)=> (s.votes[a]||0)>=(s.votes[b]||0)?a:b) : -1;
   $('choices').innerHTML=c.choices.map((t,i)=>`<div class="choice" ${String(i)===String(winIdx)?'style="border-color:#ffe9a8;background:rgba(255,209,102,.35)"':''}>${t}${c.choices_hi&&c.choices_hi[i]?`<span class="hi">${c.choices_hi[i]}</span>`:''}${allIn?`<span class="votes">${(s.votes[i]||0)} votes${String(i)===String(winIdx)?' 🏆':''}</span>`:''}</div>`).join('');
   const waiting=Object.entries(s.players||{}).filter(([id])=>!((s.ballots||{})[id]!==undefined)).map(([,n])=>n);
-  $('meta').textContent=`Chapter ${s.chapter+1} of 10 · ${s.voters} of ${denom} players voted${waiting.length&&!allIn?` · waiting for: ${waiting.join(', ')}`:''}`;
+  $('meta').textContent=`Chapter ${s.chapter+1} of 10 · ${s.voters} of ${denom} players voted${waiting.length&&!allIn?` · waiting for: ${waiting.join(', ')}`:''}${s.cost_usd?` · 💰 ≈ $${s.cost_usd.toFixed(3)} so far`:''}`;
+  setFx(c);
   if(denom>0 && s.voters>=denom && !s.finished && window._autoCh!==s.chapter){
     window._autoCh=s.chapter; setTimeout(()=>{ if(window._autoCh===s.chapter) next(); }, 2500); }
   if(window._lastCh!==s.chapter){ window._lastCh=s.chapter;
@@ -124,22 +127,114 @@ async function restart(){ const games=parseInt(localStorage.getItem('cha_games')
   window._counted=false; window._autoCh=-1; $('book').style.display='none'; refresh(); }
 async function exportBook(){
   const d=await (await fetch('/api/export')).json();
-  const pages=d.history.map((h,i)=>`<section><div style="font-size:64px">${h.scene}</div>${h.art_url?`<img src="${h.art_url}" style="max-width:100%;border-radius:16px">`:''}<h2>Chapter ${i+1}</h2><p>${h.text}</p>${h.text_hi?`<p style="color:#8a5a13">${h.text_hi}</p>`:''}${h.winning_choice?`<p><em>The family chose: ${h.winning_choice}</em></p>`:''}</section>`).join('');
-  const w=window.open('','_blank'); w.document.write(`<title>${d.title||"Our Adventure"}</title><style>body{font-family:Georgia,serif;max-width:640px;margin:40px auto;padding:0 20px}section{page-break-after:always;text-align:center}p{font-size:18px;line-height:1.6}.cover{padding-top:22vh}</style><section class="cover"><div style="font-size:72px">📕🌕</div><h1 style="font-size:34px">${d.title||"Our Adventure"}</h1><h2 style="color:#8a5a13;font-weight:normal">${d.title_hi||""}</h2><p><em>A story the whole family chose together, starring ${d.hero}</em></p></section>${pages}<p style="text-align:center">Print this page → Save as PDF. THE END 🌕</p>`); w.document.close();
+  const pages=d.history.map((h,i)=>`<section class="page"><div style="font-size:64px">${h.scene}</div>${h.art_url?`<img crossorigin="anonymous" src="${h.art_url}" style="max-width:100%;border-radius:16px">`:''}<h2>Chapter ${i+1}</h2><p>${h.text}</p>${h.text_hi?`<p style="color:#8a5a13">${h.text_hi}</p>`:''}${h.winning_choice?`<p><em>The family chose: ${h.winning_choice}</em></p>`:''}</section>`).join('');
+  const w=window.open('','_blank');
+  w.document.write(`<title>${d.title||"Our Adventure"}</title>
+<style>body{font-family:Georgia,serif;max-width:640px;margin:40px auto;padding:0 20px;background:#fff;color:#222}section{page-break-after:always;text-align:center}p{font-size:18px;line-height:1.6}.cover{padding-top:18vh}
+#bar{position:sticky;top:0;background:#1b1035;color:#fdf6e3;padding:14px;text-align:center;border-radius:0 0 14px 14px}
+#bar button{background:#ffd166;border:0;border-radius:999px;padding:12px 22px;font-size:17px;font-weight:bold;cursor:pointer;margin:0 6px}
+@media print{#bar{display:none}}</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"><\/script>
+<div id="bar"><button id="dl">⬇ Download PDF</button><button onclick="window.print()">🖨 Print</button><div id="st" style="margin-top:8px;font-size:14px;opacity:.85">One tap — the PDF saves straight to your device.</div></div>
+<section class="page cover"><div style="font-size:72px">📕🌕</div><h1 style="font-size:34px">${d.title||"Our Adventure"}</h1><h2 style="color:#8a5a13;font-weight:normal">${d.title_hi||""}</h2><p><em>A story the whole family chose together, starring ${d.hero}</em></p><p style="font-size:14px;color:#777">Tonight's story cost ≈ $${(d.cost_usd||0).toFixed(3)} to create</p></section>
+${pages}
+<section class="page"><p style="text-align:center;font-size:22px;padding-top:30vh">THE END 🌕</p></section>
+<script>
+document.getElementById('dl').onclick=async()=>{
+  const st=document.getElementById('st'); st.textContent='Building your PDF… give it a few seconds';
+  try{
+    const { jsPDF } = window.jspdf; const pdf=new jsPDF('p','mm','a4');
+    const pages=document.querySelectorAll('.page'); const W=210, H=297;
+    for(let i=0;i<pages.length;i++){
+      const cv=await html2canvas(pages[i],{useCORS:true,scale:2,backgroundColor:'#ffffff'});
+      const img=cv.toDataURL('image/jpeg',0.92);
+      if(i>0) pdf.addPage();
+      const r=Math.min(W/cv.width, H/cv.height); pdf.addImage(img,'JPEG',0,0,cv.width*r,cv.height*r);
+      st.textContent='Building your PDF… page '+(i+1)+' of '+pages.length;
+    }
+    pdf.save('${(d.title||"our-adventure").replace(/[^a-z0-9]+/gi,"-").toLowerCase()}.pdf');
+    st.textContent='Saved! Check your downloads 📕';
+  }catch(e){ st.textContent='Download hit a snag — use Print → Save as PDF instead.'; }
+};
+<\/script>`); w.document.close();
 }
 (function(){ const box=$('sparkles'); for(let i=0;i<22;i++){ const sp=document.createElement('span');
   const sz=6+Math.random()*16; sp.style.width=sp.style.height=sz+'px';
   sp.style.left=(Math.random()*100)+'vw'; sp.style.animationDuration=(9+Math.random()*14)+'s';
   sp.style.animationDelay=(-Math.random()*18)+'s'; box.appendChild(sp); } })();
 setInterval(refresh,1500); refresh();
-// Narration: Hindi by default (toggle above; ?silent=1 turns it off). Reads each new chapter once.
-let lastText='';
+// ---- Living background: a particle layer that follows the story ----
+// The still picture stays, but the air above it moves with the scene:
+// rain for the rain cloud, fireflies for the lantern tree, snow, leaves,
+// twinkling stars, golden sparkles otherwise. Zero cost, instant.
+const fxC=$('fx'), fxX=fxC.getContext('2d'); let fxMode='sparkles', fxParts=[], fxChapter=-1;
+function fxResize(){ fxC.width=innerWidth; fxC.height=innerHeight; } addEventListener('resize',fxResize); fxResize();
+function setFx(c){
+  if(window._fxCh===c.scene+c.text.slice(0,24)) return; window._fxCh=c.scene+c.text.slice(0,24);
+  const hay=(c.scene+' '+c.text).toLowerCase();
+  fxMode = /🌧|rain|cloud/.test(hay) ? 'rain'
+    : /❄|snow/.test(hay) ? 'snow'
+    : /🏮|firefl|lantern/.test(hay) ? 'fireflies'
+    : /🌕|moon|night|star/.test(hay) ? 'stars'
+    : /🍃|leaf|leaves/.test(hay) ? 'leaves' : 'sparkles';
+  const N = fxMode==='rain'?110 : fxMode==='stars'?70 : 46;
+  fxParts=Array.from({length:N},()=>({x:Math.random()*fxC.width, y:Math.random()*fxC.height,
+    s:.4+Math.random()*1.4, v:.3+Math.random()*1.1, ph:Math.random()*6.28}));
+}
+(function fxLoop(t){
+  fxX.clearRect(0,0,fxC.width,fxC.height);
+  for(const p of fxParts){
+    p.ph+=.012;
+    if(fxMode==='rain'){ p.y+=9*p.v; p.x+=1.2; if(p.y>fxC.height){p.y=-12;p.x=Math.random()*fxC.width;}
+      fxX.strokeStyle='rgba(174,194,224,.5)'; fxX.beginPath(); fxX.moveTo(p.x,p.y); fxX.lineTo(p.x-2,p.y+11); fxX.stroke(); }
+    else if(fxMode==='snow'){ p.y+=.7*p.v; p.x+=Math.sin(p.ph)*.5; if(p.y>fxC.height){p.y=-6;p.x=Math.random()*fxC.width;}
+      fxX.fillStyle='rgba(255,255,255,.85)'; fxX.beginPath(); fxX.arc(p.x,p.y,2.2*p.s,0,6.28); fxX.fill(); }
+    else if(fxMode==='fireflies'){ p.x+=Math.sin(p.ph)*.7; p.y+=Math.cos(p.ph*1.3)*.5;
+      const tw=.35+.65*Math.abs(Math.sin(p.ph*1.7));
+      fxX.fillStyle=`rgba(255,214,110,${.75*tw})`; fxX.shadowColor='#ffd166'; fxX.shadowBlur=12*tw;
+      fxX.beginPath(); fxX.arc(p.x,p.y,2.4*p.s,0,6.28); fxX.fill(); fxX.shadowBlur=0; }
+    else if(fxMode==='stars'){ const tw=.25+.75*Math.abs(Math.sin(p.ph));
+      fxX.fillStyle=`rgba(255,246,200,${tw})`; fxX.beginPath(); fxX.arc(p.x,p.y% (fxC.height*.75),1.6*p.s,0,6.28); fxX.fill(); }
+    else if(fxMode==='leaves'){ p.y+=.55*p.v; p.x+=Math.sin(p.ph)*1.1; if(p.y>fxC.height){p.y=-8;p.x=Math.random()*fxC.width;}
+      fxX.save(); fxX.translate(p.x,p.y); fxX.rotate(p.ph); fxX.fillStyle='rgba(140,200,120,.75)';
+      fxX.beginPath(); fxX.ellipse(0,0,5*p.s,2.6*p.s,0,0,6.28); fxX.fill(); fxX.restore(); }
+    else { p.y-=.35*p.v; if(p.y<-6){p.y=fxC.height+6;p.x=Math.random()*fxC.width;}
+      const tw=.3+.7*Math.abs(Math.sin(p.ph*2));
+      fxX.fillStyle=`rgba(255,232,160,${.55*tw})`; fxX.beginPath(); fxX.arc(p.x,p.y,1.9*p.s,0,6.28); fxX.fill(); }
+  }
+  requestAnimationFrame(fxLoop);
+})(0);
+
+// Narration: real storyteller voice via the server (OpenAI TTS with acting
+// direction — pauses, pitch lifts at surprises). Falls back to the browser's
+// robot voice, sentence by sentence with small pauses, if TTS is unavailable.
+let lastText='', narrAudio=null;
+function robotNarrate(t){
+  try{ speechSynthesis.cancel();
+    const parts=t.match(/[^.!?…।]+[.!?…।]*/g)||[t]; let i=0;
+    const speakNext=()=>{ if(i>=parts.length) return;
+      const u=new SpeechSynthesisUtterance(parts[i].trim());
+      u.lang = narrLang==='hi' ? 'hi-IN' : 'en-US';
+      u.pitch = 1 + ((i*37)%3)*0.08; u.rate = 0.96;
+      const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.startsWith(u.lang.slice(0,2))); if(v) u.voice=v;
+      u.onend=()=>{ i++; setTimeout(speakNext, 220); };
+      speechSynthesis.speak(u); };
+    speakNext();
+  }catch(e){}
+}
+async function narrate(t){
+  if(narrAudio){ narrAudio.pause(); narrAudio=null; }
+  try{
+    const r=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t})});
+    if(!r.ok) throw new Error('tts '+r.status);
+    const blob=await r.blob(); narrAudio=new Audio(URL.createObjectURL(blob));
+    await narrAudio.play();
+  }catch(e){ robotNarrate(t); }
+}
 setInterval(async()=>{ if(location.search.includes('silent')) return;
   const s=await (await fetch('/api/state')).json();
   const c=s.current; const t=c ? (narrLang==='hi' ? (c.text_hi||c.text) : c.text) : (s.finished?'समाप्त।':'');
-  if(t&&t!==lastText){ lastText=t; try{ speechSynthesis.cancel();
-    const u=new SpeechSynthesisUtterance(t); u.lang = narrLang==='hi' ? 'hi-IN' : 'en-US';
-    const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.startsWith(u.lang.slice(0,2))); if(v) u.voice=v;
-    speechSynthesis.speak(u); }catch(e){} }
+  if(t&&t!==lastText){ lastText=t; narrate(t); }
 },2000);
 </script></body></html>

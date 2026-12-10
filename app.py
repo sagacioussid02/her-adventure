@@ -95,6 +95,23 @@ DEMO_BEATS = [
   "choices_hi": ["सबको शुभ रात्रि कहो", "कल के लिए एक बिस्कुट बचाओ", "एक और कहानी सुनने को कहो"]},
 ]
 
+# ---------------- logging + cost ----------------
+# Render keeps stdout in the service Logs tab, so every important game event
+# is printed as one structured line: if a game dies mid-way, the story of it
+# (joins, votes, chapters, AI cost) is recoverable from the logs.
+def log(event, **kw):
+    extra = " ".join(f"{k}={v}" for k, v in kw.items())
+    print(f"[cha] {event} {extra}".rstrip(), flush=True)
+
+def fresh_usage():
+    return {"text_in": 0, "text_out": 0, "tts_chars": 0, "ai_chapters": 0, "images": 0}
+
+def est_cost(u):
+    """USD estimate. gpt-4o-mini text: $0.15/1M in, $0.60/1M out.
+    gpt-4o-mini-tts narration: ~$0.01 per 1,000 characters. Pollinations art: free."""
+    return round(u["text_in"] / 1e6 * 0.15 + u["text_out"] / 1e6 * 0.60
+                 + u["tts_chars"] * 0.00001, 4)
+
 # ---------------- game state ----------------
 state = {
     "chapter": 0,            # index into beats / chapters played
@@ -120,6 +137,7 @@ def make_chapter(idx, last_choice, last_choice_hi):
             return llm_chapter(idx, last_choice)
         except Exception as e:
             print(f"[llm] fell back to demo: {e}")
+    state["usage"]["images"] = state["usage"].get("images", 0) + 1
     beat = DEMO_BEATS[idx]
     text = beat["text"].replace("{hero}", BIBLE["hero"])
     text = text.replace("{choice}", (last_choice or "begin").lower())
@@ -154,13 +172,22 @@ def llm_chapter(idx, last_choice):
         headers={"Content-Type": "application/json",
                  "Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"})
     with urllib.request.urlopen(req, timeout=30) as r:
-        out = json.loads(r.read())["choices"][0]["message"]["content"]
+        resp = json.loads(r.read())
+    usage = resp.get("usage") or {}
+    state["usage"]["text_in"] += usage.get("prompt_tokens", 0)
+    state["usage"]["text_out"] += usage.get("completion_tokens", 0)
+    state["usage"]["ai_chapters"] += 1
+    state["cost_usd"] = est_cost(state["usage"])
+    log("ai_chapter", chapter=idx + 1, in_tok=usage.get("prompt_tokens", 0),
+        out_tok=usage.get("completion_tokens", 0), cost_usd=state["cost_usd"])
+    out = resp["choices"][0]["message"]["content"]
     ch = json.loads(out)
     ch["text"] = ch["text"].replace("{hero}", BIBLE["hero"])
     ch.setdefault("text_hi", "")
     ch.setdefault("choices_hi", [])
     ch.setdefault("bg", ["#1b1035", "#3d348b"])
     ch["art_url"] = art_url(ch.get("art") or ch["text"][:120], idx)
+    state["usage"]["images"] = state["usage"].get("images", 0) + 1
     if idx == 0 and ch.get("title"):
         state["title"] = ch["title"]; state["title_hi"] = ch.get("title_hi", "")
     return ch
@@ -174,8 +201,11 @@ def start_game(mode="demo"):
                  title=DEMO_TITLE, title_hi=DEMO_TITLE_HI,
                  mode=mode if mode in ("demo", "ai") else "demo",
                  ai_available=bool(os.environ.get("OPENAI_API_KEY")),
+                 usage=fresh_usage(), cost_usd=0.0,
                  phase="lobby", ballots={}, expected=0)
     state["current"] = None
+    log("game_opened", mode=state["mode"], ai_available=state["ai_available"],
+        players=len(state["players"]))
 
 def begin_story():
     if state["phase"] != "lobby":
@@ -183,6 +213,8 @@ def begin_story():
     state["phase"] = "playing"
     state["expected"] = len(state["players"])
     state["current"] = make_chapter(0, None, None)
+    log("story_started", players=state["expected"],
+        names=",".join(state["players"].values()))
 
 def advance():
     cur = state["current"]
@@ -198,10 +230,13 @@ def advance():
                              "art_url": cur.get("art_url", ""),
                              "text_hi": cur.get("text_hi", ""),
                              "winning_choice": winner, "winning_choice_hi": winner_hi})
+    log("advance", chapter=state["chapter"] + 1, winner=winner, cost_usd=state.get("cost_usd", 0))
     nxt = state["chapter"] + 1
     if nxt >= TOTAL_CHAPTERS:
         state["finished"] = True
         state["current"] = None
+        log("game_finished", title=state.get("title", ""), chapters=len(state["history"]),
+            usage=json.dumps(state["usage"]), cost_usd=state.get("cost_usd", 0))
     else:
         state["chapter"] = nxt
         state["current"] = make_chapter(nxt, winner, winner_hi)
@@ -229,7 +264,8 @@ class H(BaseHTTPRequestHandler):
         elif self.path.startswith("/phone"): self.send_file("phone.html")
         elif self.path == "/api/state": self.send_json(state)
         elif self.path == "/api/export": self.send_json({"history": state["history"], "hero": BIBLE["hero"],
-            "title": state.get("title", DEMO_TITLE), "title_hi": state.get("title_hi", DEMO_TITLE_HI)})
+            "title": state.get("title", DEMO_TITLE), "title_hi": state.get("title_hi", DEMO_TITLE_HI),
+            "usage": state.get("usage", {}), "cost_usd": state.get("cost_usd", 0)})
         else: self.send_json({"error": "not found"}, 404)
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
@@ -246,6 +282,7 @@ class H(BaseHTTPRequestHandler):
                         break
                 if not reuse:
                     state["players"][vid] = name
+                    log("player_joined", name=name, players=len(state["players"]))
             self.send_json({"ok": bool(vid), "reuse": reuse, "players": state["players"]})
         elif self.path == "/api/start":
             begin_story(); self.send_json(state)
@@ -268,7 +305,43 @@ class H(BaseHTTPRequestHandler):
             advance(); self.send_json(state)
         elif self.path == "/api/restart":
             start_game(data.get("mode", "demo")); self.send_json(state)
+        elif self.path == "/api/tts":
+            self.tts(data)
         else: self.send_json({"error": "not found"}, 404)
+
+    # Narration: OpenAI text-to-speech with a storyteller's direction —
+    # real pauses, rising excitement at surprises, soft at bedtime moments.
+    # The TV falls back to the browser's robot voice if this is unavailable.
+    _tts_cache = {}
+    def tts(self, data):
+        key = os.environ.get("OPENAI_API_KEY")
+        text = str(data.get("text") or "").strip()[:1200]
+        if not key or not text:
+            self.send_json({"error": "tts unavailable"}, 501); return
+        ck = hash(text)
+        if ck in H._tts_cache:
+            audio = H._tts_cache[ck]
+        else:
+            req = urllib.request.Request(
+                "https://api.openai.com/v1/audio/speech",
+                data=json.dumps({"model": os.environ.get("TTS_MODEL", "gpt-4o-mini-tts"),
+                                 "voice": "fable", "input": text, "response_format": "mp3",
+                                 "instructions": "You are a warm, expressive storyteller reading a bedtime picture book aloud to a toddler and her family. Vary your pitch and pace: slow down and soften at gentle moments, pause briefly before surprises, and let your voice lift with delight at magical moments. Sound like a real person telling a story, never flat or robotic."}).encode(),
+                headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
+            try:
+                with urllib.request.urlopen(req, timeout=45) as r:
+                    audio = r.read()
+            except Exception as e:
+                log("tts_failed", error=str(e)[:120])
+                self.send_json({"error": "tts failed"}, 502); return
+            if len(H._tts_cache) > 40: H._tts_cache.clear()
+            H._tts_cache[ck] = audio
+            state["usage"]["tts_chars"] += len(text)
+            state["cost_usd"] = est_cost(state["usage"])
+            log("tts", chars=len(text), cost_usd=state["cost_usd"])
+        self.send_response(200); self.send_header("Content-Type", "audio/mpeg")
+        self.send_header("Content-Length", str(len(audio))); self.end_headers()
+        self.wfile.write(audio)
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8765"))
