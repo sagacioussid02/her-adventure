@@ -17,7 +17,7 @@ Modes:
     background gradient in v1 — wire your image API into generate_chapter()
     where marked.)
 """
-import json, os, urllib.request, urllib.error
+import json, os, urllib.request, urllib.error, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -105,6 +105,127 @@ def log(event, **kw):
 
 def fresh_usage():
     return {"text_in": 0, "text_out": 0, "tts_chars": 0, "ai_chapters": 0, "images": 0}
+
+# ---------------- Firestore auto-save ----------------
+# When a game finishes, its full export is saved to Firestore so the
+# storybook PDF can be re-downloaded any time — Render's free tier sleeps
+# and wipes in-memory state, which used to lose finished games (Dec 10:
+# a finished game was gone ~25 min later; recovered by hand from logs).
+# Auth: service-account JSON in env FIREBASE_SERVICE_ACCOUNT_JSON (set in
+# the Render dashboard only, never in code or chat). Project defaults to
+# the service account's project_id; override with FIRESTORE_PROJECT.
+# Collection: her_adventure_games. Best-effort: failures are logged and
+# the game plays on. RS256 signing shells out to openssl (stdlib has no RSA).
+import base64, subprocess, tempfile, threading, time
+from datetime import datetime, timezone
+
+_fs = {"token": None, "exp": 0}
+
+def _b64u(b): return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+def _fs_sa():
+    raw = os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON")
+    if not raw: return None
+    try: return json.loads(raw)
+    except Exception: return None
+
+def firestore_enabled(): return _fs_sa() is not None
+
+def _fs_project(sa):
+    return os.environ.get("FIRESTORE_PROJECT") or sa.get("project_id")
+
+def _fs_token():
+    if _fs["token"] and time.time() < _fs["exp"] - 60: return _fs["token"]
+    sa = _fs_sa()
+    if not sa: return None
+    now = int(time.time())
+    header = _b64u(json.dumps({"alg": "RS256", "typ": "JWT"}).encode())
+    claims = _b64u(json.dumps({"iss": sa["client_email"],
+        "scope": "https://www.googleapis.com/auth/datastore",
+        "aud": "https://oauth2.googleapis.com/token",
+        "iat": now, "exp": now + 3600}).encode())
+    signing = f"{header}.{claims}".encode()
+    key_path = None
+    try:
+        with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False) as f:
+            f.write(sa["private_key"]); key_path = f.name
+        sig = subprocess.run(["openssl", "dgst", "-sha256", "-sign", key_path],
+                             input=signing, capture_output=True, timeout=20).stdout
+    finally:
+        if key_path: os.unlink(key_path)
+    if not sig: raise RuntimeError("openssl signing failed")
+    jwt_token = f"{header}.{claims}.{_b64u(sig)}"
+    req = urllib.request.Request("https://oauth2.googleapis.com/token",
+        data=urllib.parse.urlencode(
+            {"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+             "assertion": jwt_token}).encode(),
+        headers={"Content-Type": "application/x-www-form-urlencoded"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        tok = json.loads(r.read())
+    _fs["token"] = tok["access_token"]
+    _fs["exp"] = now + int(tok.get("expires_in", 3600))
+    return _fs["token"]
+
+def _fs_value(v):
+    if isinstance(v, bool): return {"booleanValue": v}
+    if isinstance(v, int): return {"integerValue": str(v)}
+    if isinstance(v, float): return {"doubleValue": v}
+    if isinstance(v, str): return {"stringValue": v}
+    if isinstance(v, list): return {"arrayValue": {"values": [_fs_value(x) for x in v]}}
+    if isinstance(v, dict): return {"mapValue": {"fields": {k: _fs_value(x) for k, x in v.items()}}}
+    return {"nullValue": None}
+
+def _from_fs_value(v):
+    if "stringValue" in v: return v["stringValue"]
+    if "booleanValue" in v: return v["booleanValue"]
+    if "integerValue" in v: return int(v["integerValue"])
+    if "doubleValue" in v: return v["doubleValue"]
+    if "arrayValue" in v: return [_from_fs_value(x) for x in v["arrayValue"].get("values", [])]
+    if "mapValue" in v: return {k: _from_fs_value(x) for k, x in v["mapValue"].get("fields", {}).items()}
+    return None
+
+def _fs_call(method, path, body=None):
+    sa = _fs_sa(); token = _fs_token()
+    url = (f"https://firestore.googleapis.com/v1/projects/{_fs_project(sa)}"
+           f"/databases/(default)/documents{path}")
+    req = urllib.request.Request(url, method=method,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"Content-Type": "application/json",
+                 "Authorization": f"Bearer {token}"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.loads(r.read())
+
+def current_export():
+    return {"history": state["history"], "hero": BIBLE["hero"],
+            "title": state.get("title", DEMO_TITLE),
+            "title_hi": state.get("title_hi", DEMO_TITLE_HI),
+            "usage": state.get("usage", {}), "cost_usd": state.get("cost_usd", 0)}
+
+def save_game_firestore(export, doc_id):
+    try:
+        _fs_call("POST", f"/her_adventure_games?documentId={doc_id}",
+                 {"fields": {k: _fs_value(v) for k, v in export.items()}})
+        log("firestore_saved", doc=doc_id)
+    except Exception as e:
+        log("firestore_save_failed", error=str(e)[:160])
+
+def load_latest_firestore():
+    """Newest saved game as an export dict, or None."""
+    try:
+        rows = _fs_call("POST", ":runQuery",
+            {"structuredQuery": {
+                "from": [{"collectionId": "her_adventure_games"}],
+                "orderBy": [{"field": {"fieldPath": "played_at"},
+                             "direction": "DESCENDING"}],
+                "limit": 1}})
+        for row in rows or []:
+            doc = row.get("document")
+            if doc:
+                return {k: _from_fs_value(v)
+                        for k, v in doc.get("fields", {}).items()}
+    except Exception as e:
+        log("firestore_load_failed", error=str(e)[:160])
+    return None
 
 def est_cost(u):
     """USD estimate. gpt-4o-mini text: $0.15/1M in, $0.60/1M out.
@@ -205,7 +326,7 @@ def start_game(mode="demo"):
                  phase="lobby", ballots={}, expected=0)
     state["current"] = None
     log("game_opened", mode=state["mode"], ai_available=state["ai_available"],
-        players=len(state["players"]))
+        firestore=firestore_enabled(), players=len(state["players"]))
 
 def begin_story():
     if state["phase"] != "lobby":
@@ -237,6 +358,15 @@ def advance():
         state["current"] = None
         log("game_finished", title=state.get("title", ""), chapters=len(state["history"]),
             usage=json.dumps(state["usage"]), cost_usd=state.get("cost_usd", 0))
+        if firestore_enabled():
+            export = current_export()
+            export["players"] = list(state["players"].values())
+            export["played_at"] = datetime.now(timezone.utc).isoformat()
+            doc_id = datetime.now(timezone.utc).strftime("game-%Y%m%d-%H%M%S")
+            threading.Thread(target=save_game_firestore,
+                             args=(export, doc_id), daemon=True).start()
+        else:
+            log("firestore_skip", reason="no service account env")
     else:
         state["chapter"] = nxt
         state["current"] = make_chapter(nxt, winner, winner_hi)
@@ -263,9 +393,14 @@ class H(BaseHTTPRequestHandler):
         if self.path in ("/", "/index.html"): self.send_file("index.html")
         elif self.path.startswith("/phone"): self.send_file("phone.html")
         elif self.path == "/api/state": self.send_json(state)
-        elif self.path == "/api/export": self.send_json({"history": state["history"], "hero": BIBLE["hero"],
-            "title": state.get("title", DEMO_TITLE), "title_hi": state.get("title_hi", DEMO_TITLE_HI),
-            "usage": state.get("usage", {}), "cost_usd": state.get("cost_usd", 0)})
+        elif self.path == "/api/export":
+            if state["history"]:
+                self.send_json(current_export())
+            else:
+                # Memory was wiped (sleep/restart) — fall back to the last
+                # game auto-saved in Firestore so the PDF is never lost.
+                saved = load_latest_firestore() if firestore_enabled() else None
+                self.send_json(saved if saved else current_export())
         else: self.send_json({"error": "not found"}, 404)
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
