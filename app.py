@@ -17,7 +17,7 @@ Modes:
     background gradient in v1 — wire your image API into generate_chapter()
     where marked.)
 """
-import json, os, urllib.request, urllib.error, urllib.parse
+import json, os, random, urllib.request, urllib.error, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -199,7 +199,11 @@ def current_export():
     return {"history": state["history"], "hero": BIBLE["hero"],
             "title": state.get("title", DEMO_TITLE),
             "title_hi": state.get("title_hi", DEMO_TITLE_HI),
-            "usage": state.get("usage", {}), "cost_usd": state.get("cost_usd", 0)}
+            "usage": state.get("usage", {}), "cost_usd": state.get("cost_usd", 0),
+            "game": state.get("game", "story"), "theme": state.get("theme"),
+            "scores": {state["players"].get(v, v): p
+                       for v, p in (state.get("scores") or {}).items()},
+            "champions": state.get("champions", [])}
 
 def save_game_firestore(export, doc_id):
     try:
@@ -232,6 +236,145 @@ def est_cost(u):
     gpt-4o-mini-tts narration: ~$0.01 per 1,000 characters. Pollinations art: free."""
     return round(u["text_in"] / 1e6 * 0.15 + u["text_out"] / 1e6 * 0.60
                  + u["tts_chars"] * 0.00001, 4)
+
+# ---------------- Game 2: The Winning Answer (storyline quiz) ----------------
+# A storyline quiz (Sidd, Dec 11): every option is a CORRECT answer — nobody
+# is ever wrong. The winning answer is the one with the most votes; its
+# voters score 100, everyone else who voted scores 50. A tie for first is
+# broken by lottery: the system randomly picks one of the tied answers.
+QUIZ_THEMES = ["Hindu Mythology", "India Geography", "Indian History",
+               "USA Geography", "Mahabharata", "Ramayana", "Ranchi"]
+QUIZ_ROUNDS = 10
+POINTS_WIN, POINTS_OTHER = 100, 50
+
+_Q = [
+ ("Which of these is a river of India?", "इनमें से कौन-सी भारत की नदी है?",
+  ["Ganga", "Yamuna", "Godavari", "Narmada"], ["गंगा", "यमुना", "गोदावरी", "नर्मदा"]),
+ ("Which of these is a classical dance of India?", "इनमें से कौन-सा भारत का शास्त्रीय नृत्य है?",
+  ["Bharatanatyam", "Kathak", "Odissi", "Kuchipudi"], ["भरतनाट्यम", "कथक", "ओडिसी", "कुचिपुड़ी"]),
+ ("Which of these festivals is celebrated in Jharkhand?", "इनमें से कौन-सा त्योहार झारखंड में मनाया जाता है?",
+  ["Sarhul", "Karma Parab", "Tusu", "Sohrai"], ["सरहुल", "करमा परब", "टुसू", "सोहराई"]),
+ ("Which of these animals lives in Indian forests?", "इनमें से कौन-सा जानवर भारतीय जंगलों में रहता है?",
+  ["Bengal tiger", "Asiatic lion", "Indian elephant", "One-horned rhino"],
+  ["बंगाल टाइगर", "एशियाई शेर", "भारतीय हाथी", "एक सींग वाला गैंडा"]),
+ ("Which of these is a waterfall near Ranchi?", "इनमें से कौन-सा झरना राँची के पास है?",
+  ["Hundru Falls", "Dassam Falls", "Jonha Falls", "Hirni Falls"],
+  ["हुंडरू झरना", "दशम झरना", "जोन्हा झरना", "हिरनी झरना"]),
+ ("Which of these is a mountain range in India?", "इनमें से कौन-सी भारत की पर्वत श्रृंखला है?",
+  ["Himalaya", "Aravali", "Vindhya", "Sahyadri"], ["हिमालय", "अरावली", "विंध्य", "सह्याद्रि"]),
+ ("Which of these is a traditional Indian instrument?", "इनमें से कौन-सा पारंपरिक भारतीय वाद्य यंत्र है?",
+  ["Tabla", "Sitar", "Veena", "Mridangam"], ["तबला", "सितार", "वीणा", "मृदंगम"]),
+ ("Which of these cities is the capital of an Indian state?", "इनमें से कौन-सा शहर किसी भारतीय राज्य की राजधानी है?",
+  ["Ranchi", "Patna", "Lucknow", "Jaipur"], ["राँची", "पटना", "लखनऊ", "जयपुर"]),
+ ("Which of these fruits grows in India?", "इनमें से कौन-सा फल भारत में उगता है?",
+  ["Mango", "Litchi", "Guava", "Jackfruit"], ["आम", "लीची", "अमरूद", "कटहल"]),
+ ("Which of these is a famous monument of India?", "इनमें से कौन-सा भारत का प्रसिद्ध स्मारक है?",
+  ["Taj Mahal", "Hawa Mahal", "Charminar", "Red Fort"], ["ताज महल", "हवा महल", "चारमीनार", "लाल किला"]),
+]
+_Q_BEATS = [
+ ("🌟🗺️", "The Star Map glowed, and Pip unrolled a journey of ten questions. 'Every answer is right,' he squeaked. 'But only one can win each round!'",
+  "तारों का नक्शा चमका और पिप ने दस सवालों की यात्रा शुरू की। 'हर जवाब सही है,' वह बोला। 'लेकिन हर राउंड में जीत सिर्फ़ एक की होगी!'"),
+ ("⭐🌳", "Under the whispering banyan, the second star waited, twinkling over the path.",
+  "फुसफुसाते बरगद के नीचे दूसरा तारा रास्ते पर टिमटिमा रहा था।"),
+ ("⭐🏯", "By an old fort wall, covered in moss and stories, the third star sparkled.",
+  "काई और कहानियों से ढकी एक पुरानी किले की दीवार के पास तीसरा तारा चमका।"),
+ ("⭐🦚", "A peacock shook its feathers and — flash! — the fourth star danced out.",
+  "एक मोर ने अपने पंख झटके और — चमक! — चौथा तारा नाचता हुआ निकला।"),
+ ("⭐💧", "Beside a laughing waterfall, the fifth star hid inside a rainbow of spray.",
+  "हँसते हुए झरने के पास पाँचवाँ तारा बौछार के इंद्रधनुष में छिपा था।"),
+ ("⭐⛰️", "Halfway up the green hills, the sixth star peeked from behind a cloud.",
+  "हरी पहाड़ियों के बीच छठा तारा बादल के पीछे से झाँक रहा था।"),
+ ("⭐🎶", "Music drifted from a village fair — and the seventh star was humming along.",
+  "गाँव के मेले से संगीत बह रहा था — और सातवाँ तारा साथ गुनगुना रहा था।"),
+ ("⭐🌉", "Across a bridge of moonbeams, the eighth star swung like a lantern.",
+  "चाँदनी की किरणों के पुल पर आठवाँ तारा लालटेन की तरह झूल रहा था।"),
+ ("⭐🦉", "The wise old owl blinked twice. 'Two stars left,' she hooted softly.",
+  "बुद्धिमान बूढ़ी उल्लू ने दो बार पलकें झपकाईं। 'दो तारे बाकी हैं,' वह धीरे से बोली।"),
+ ("⭐🌕", "Under the full moon, the very last star shone the brightest of all.",
+  "पूर्णिमा के नीचे आखिरी तारा सबसे तेज़ चमक रहा था।"),
+]
+_Q_BGS = [["#2b1055", "#7597de"], ["#134e5e", "#71b280"], ["#5a3d1e", "#b8860b"],
+          ["#0f3443", "#34e89e"], ["#355c7d", "#6c9ab0"], ["#1a5c2e", "#7bc47f"],
+          ["#7b2d5e", "#e88bb0"], ["#0b1035", "#3d348b"], ["#263238", "#78909c"],
+          ["#0b1035", "#8a5a13"]]
+_Q_ART = ["a toddler and a small mouse in a waistcoat studying a glowing star map at the start of a magical journey",
+          "a toddler and a mouse under a giant whispering banyan tree with a twinkling star above",
+          "a toddler and a mouse beside an old mossy fort wall with a sparkling star",
+          "a peacock displaying its feathers as a star dances out, a toddler clapping",
+          "a toddler and a mouse beside a waterfall with a rainbow in the spray and a hidden star",
+          "a toddler and a mouse climbing green hills toward a star peeking from a cloud",
+          "a village fair with music and dancers, a star humming above the fair, a toddler watching",
+          "a bridge of moonbeams over a river with a star swinging like a lantern",
+          "a wise old owl on a branch talking to a toddler and a mouse under the stars",
+          "a full moon celebration with ten glowing stars, a toddler and animal friends cheering"]
+
+def fallback_quiz(theme):
+    rounds = []
+    for i, (q, q_hi, ch, ch_hi) in enumerate(_Q):
+        scene, text, text_hi = _Q_BEATS[i]
+        if i == 0:
+            text = f"A brand-new quest about {theme}! " + text
+            text_hi = f"{theme} पर एक बिल्कुल नई यात्रा! " + text_hi
+        rounds.append({"scene": scene, "bg": _Q_BGS[i], "text": text, "text_hi": text_hi,
+                       "question": q, "question_hi": q_hi,
+                       "choices": ch, "choices_hi": ch_hi,
+                       "art_url": art_url(_Q_ART[i], i + 40)})
+    return {"title": f"The Great Star Journey — {theme}",
+            "title_hi": f"तारों की महान यात्रा — {theme}", "rounds": rounds}
+
+def llm_quiz(theme):
+    """One AI call writes the whole 10-round storyline quiz for a theme.
+    Every option MUST be a correct answer to its question — nobody is wrong."""
+    prompt = (
+        f"Write a 10-round family storyline quiz on the theme: {theme}. "
+        f"The hero is {BIBLE['hero']}, a toddler, travelling with Pip the mouse, collecting 10 stars. "
+        "Each round: a 1-2 sentence story beat that continues the journey (warm, simple), then ONE question about the theme. "
+        "CRITICAL RULE: give exactly 4 options per question and EVERY option must be a factually CORRECT answer to the question "
+        "(phrase questions like 'Which of these is also…', 'Which of these is a…', so all four can be right). No wrong options, ever. "
+        "Also give natural Hindi (Devanagari) translations of the beat, the question and each option, 2-3 scene emojis, "
+        "two hex background colours, and one sentence describing a storybook illustration of the beat. "
+        "Also include a fun title and title_hi for the whole quiz journey. "
+        'Reply ONLY as JSON: {"title": "...", "title_hi": "...", "rounds": [{"scene": "...", "bg": ["#111111","#222222"], '
+        '"art": "...", "text": "...", "text_hi": "...", "question": "...", "question_hi": "...", '
+        '"choices": ["...","...","...","..."], "choices_hi": ["...","...","...","..."]}]}'
+    )
+    req = urllib.request.Request(
+        "https://api.openai.com/v1/chat/completions",
+        data=json.dumps({"model": os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
+                         "messages": [{"role": "user", "content": prompt}],
+                         "response_format": {"type": "json_object"}}).encode(),
+        headers={"Content-Type": "application/json",
+                 "Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"})
+    with urllib.request.urlopen(req, timeout=90) as r:
+        resp = json.loads(r.read())
+    usage = resp.get("usage") or {}
+    state["usage"]["text_in"] += usage.get("prompt_tokens", 0)
+    state["usage"]["text_out"] += usage.get("completion_tokens", 0)
+    state["usage"]["ai_chapters"] += 1
+    state["cost_usd"] = est_cost(state["usage"])
+    quiz = json.loads(resp["choices"][0]["message"]["content"])
+    rounds = quiz.get("rounds") or []
+    if len(rounds) < QUIZ_ROUNDS:
+        raise ValueError(f"quiz too short: {len(rounds)} rounds")
+    for i, rd in enumerate(rounds[:QUIZ_ROUNDS]):
+        rd.setdefault("text_hi", ""); rd.setdefault("question_hi", "")
+        rd.setdefault("choices_hi", []); rd.setdefault("bg", ["#1b1035", "#3d348b"])
+        rd.setdefault("scene", "⭐")
+        rd["art_url"] = art_url(rd.get("art") or rd["text"][:120], i + 40)
+        state["usage"]["images"] = state["usage"].get("images", 0) + 1
+    quiz["rounds"] = rounds[:QUIZ_ROUNDS]
+    log("ai_quiz", theme=theme, rounds=len(quiz["rounds"]),
+        in_tok=usage.get("prompt_tokens", 0), out_tok=usage.get("completion_tokens", 0),
+        cost_usd=state["cost_usd"])
+    return quiz
+
+def make_quiz(theme):
+    if os.environ.get("OPENAI_API_KEY"):
+        try:
+            return llm_quiz(theme)
+        except Exception as e:
+            print(f"[llm] quiz fell back to built-in: {e}")
+    return fallback_quiz(theme)
 
 # ---------------- game state ----------------
 state = {
@@ -323,7 +466,9 @@ def start_game(mode="demo"):
                  mode=mode if mode in ("demo", "ai") else "demo",
                  ai_available=bool(os.environ.get("OPENAI_API_KEY")),
                  usage=fresh_usage(), cost_usd=0.0,
-                 phase="lobby", ballots={}, expected=0)
+                 phase="lobby", ballots={}, expected=0,
+                 game="story", theme=None, scores={}, last_result=None,
+                 champions=[], quiz_rounds=None, themes=QUIZ_THEMES)
     state["current"] = None
     log("game_opened", mode=state["mode"], ai_available=state["ai_available"],
         firestore=firestore_enabled(), players=len(state["players"]))
@@ -336,6 +481,95 @@ def begin_story():
     state["current"] = make_chapter(0, None, None)
     log("story_started", players=state["expected"],
         names=",".join(state["players"].values()))
+
+def firestore_save_finished():
+    if firestore_enabled():
+        export = current_export()
+        export["players"] = list(state["players"].values())
+        export["played_at"] = datetime.now(timezone.utc).isoformat()
+        doc_id = datetime.now(timezone.utc).strftime("game-%Y%m%d-%H%M%S")
+        threading.Thread(target=save_game_firestore,
+                         args=(export, doc_id), daemon=True).start()
+    else:
+        log("firestore_skip", reason="no service account env")
+
+def begin_quiz():
+    if state["phase"] != "lobby":
+        return
+    theme = state.get("theme") or QUIZ_THEMES[0]
+    state["theme"] = theme
+    quiz = make_quiz(theme)
+    state["quiz_rounds"] = quiz["rounds"]
+    state["title"] = quiz.get("title") or f"The Winning Answer — {theme}"
+    state["title_hi"] = quiz.get("title_hi") or ""
+    state["scores"] = {vid: 0 for vid in state["players"]}
+    state["last_result"] = None
+    state["champions"] = []
+    state["phase"] = "playing"
+    state["expected"] = len(state["players"])
+    state["current"] = quiz["rounds"][0]
+    log("quiz_started", theme=theme, players=state["expected"],
+        names=",".join(state["players"].values()))
+
+def advance_quiz():
+    """Two-step per round (Sidd's rules, Dec 11): first /api/next settles the
+    round — most votes wins, tie broken by lottery — and moves to 'reveal';
+    the next /api/next deals the following round (or finishes the game)."""
+    cur = state["current"]
+    if not cur or state["finished"]:
+        return
+    if state["phase"] == "reveal":
+        state["last_result"] = None
+        nxt = state["chapter"] + 1
+        if nxt >= QUIZ_ROUNDS:
+            state["finished"] = True
+            state["phase"] = "finished"
+            state["current"] = None
+            best = max(state["scores"].values()) if state["scores"] else 0
+            state["champions"] = [state["players"].get(vid, "?")
+                                  for vid, pts in state["scores"].items() if pts == best]
+            log("game_finished", game="quiz", theme=state.get("theme"),
+                champions=",".join(state["champions"]),
+                scores=json.dumps({state["players"].get(v, v): p
+                                   for v, p in state["scores"].items()}),
+                cost_usd=state.get("cost_usd", 0))
+            firestore_save_finished()
+        else:
+            state["chapter"] = nxt
+            state["current"] = state["quiz_rounds"][nxt]
+            state["phase"] = "playing"
+        state["votes"] = {}; state["ballots"] = {}; state["voters"] = 0
+        return
+    # settle the round
+    tallies = {i: int(state["votes"].get(str(i), 0)) for i in range(len(cur["choices"]))}
+    top = max(tallies.values()) if tallies else 0
+    tied = [i for i, v in tallies.items() if v == top and top > 0]
+    lottery = len(tied) > 1
+    if tied:
+        wi = random.choice(tied) if lottery else tied[0]
+    else:  # nobody voted — lottery over all options, no points
+        wi = random.randrange(len(cur["choices"])); lottery = True
+    gained = {}
+    for vid, choice in state["ballots"].items():
+        pts = POINTS_WIN if choice == wi else POINTS_OTHER
+        gained[vid] = pts
+        state["scores"][vid] = state["scores"].get(vid, 0) + pts
+    winner = cur["choices"][wi]
+    winner_hi = cur["choices_hi"][wi] if wi < len(cur.get("choices_hi") or []) else ""
+    state["last_result"] = {"round": state["chapter"] + 1, "winner": winner,
+                            "winner_hi": winner_hi, "lottery": lottery,
+                            "tied": [cur["choices"][i] for i in tied] if lottery else [],
+                            "gained": gained,
+                            "scores": dict(state["scores"])}
+    state["history"].append({"scene": cur["scene"], "text": cur["text"],
+                             "art_url": cur.get("art_url", ""),
+                             "text_hi": cur.get("text_hi", ""),
+                             "question": cur.get("question", ""),
+                             "winning_choice": winner, "winning_choice_hi": winner_hi,
+                             "lottery": lottery})
+    log("quiz_round", round=state["chapter"] + 1, winner=winner, lottery=lottery,
+        tallies=json.dumps(tallies), cost_usd=state.get("cost_usd", 0))
+    state["phase"] = "reveal"
 
 def advance():
     cur = state["current"]
@@ -358,15 +592,7 @@ def advance():
         state["current"] = None
         log("game_finished", title=state.get("title", ""), chapters=len(state["history"]),
             usage=json.dumps(state["usage"]), cost_usd=state.get("cost_usd", 0))
-        if firestore_enabled():
-            export = current_export()
-            export["players"] = list(state["players"].values())
-            export["played_at"] = datetime.now(timezone.utc).isoformat()
-            doc_id = datetime.now(timezone.utc).strftime("game-%Y%m%d-%H%M%S")
-            threading.Thread(target=save_game_firestore,
-                             args=(export, doc_id), daemon=True).start()
-        else:
-            log("firestore_skip", reason="no service account env")
+        firestore_save_finished()
     else:
         state["chapter"] = nxt
         state["current"] = make_chapter(nxt, winner, winner_hi)
@@ -419,8 +645,18 @@ class H(BaseHTTPRequestHandler):
                     state["players"][vid] = name
                     log("player_joined", name=name, players=len(state["players"]))
             self.send_json({"ok": bool(vid), "reuse": reuse, "players": state["players"]})
+        elif self.path == "/api/setup":
+            if state["phase"] == "lobby":
+                g = str(data.get("game") or "story")
+                state["game"] = g if g in ("story", "quiz") else "story"
+                t = str(data.get("theme") or "")
+                if t in QUIZ_THEMES: state["theme"] = t
+                log("game_setup", game=state["game"], theme=state.get("theme"))
+            self.send_json(state)
         elif self.path == "/api/start":
-            begin_story(); self.send_json(state)
+            if state.get("game") == "quiz": begin_quiz()
+            else: begin_story()
+            self.send_json(state)
         elif self.path == "/api/vote":
             vid = str(data.get("voter_id") or "")
             try: i = int(data.get("choice"))
@@ -437,7 +673,9 @@ class H(BaseHTTPRequestHandler):
             self.send_json({"ok": True, "accepted": accepted, "votes": state["votes"],
                             "voters": state["voters"], "players": len(state["players"])})
         elif self.path == "/api/next":
-            advance(); self.send_json(state)
+            if state.get("game") == "quiz": advance_quiz()
+            else: advance()
+            self.send_json(state)
         elif self.path == "/api/restart":
             start_game(data.get("mode", "demo")); self.send_json(state)
         elif self.path == "/api/tts":

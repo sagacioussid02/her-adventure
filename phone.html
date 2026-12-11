@@ -46,26 +46,50 @@ async function refresh(){
   joinRendered=false;
   if(s.phase==='lobby'){
     $('scene').textContent='🎉'; $('title').textContent=`You're in, ${myName}!`;
-    $('main').innerHTML=''; $('note').textContent=`${nPlayers} player${nPlayers>1?'s':''} joined. Waiting for the host to start the story on the TV…`;
+    $('main').innerHTML='';
+    $('note').textContent = s.game==='quiz'
+      ? `🏆 Tonight: The Winning Answer — theme: ${s.theme||(s.themes||[])[0]||''}. ${nPlayers} player${nPlayers>1?'s':''} joined. Waiting for the host to start on the TV…`
+      : `${nPlayers} player${nPlayers>1?'s':''} joined. Waiting for the host to start the story on the TV…`;
     return;
   }
+  if(s.phase==='reveal' && s.game==='quiz' && s.last_result){
+    const lr=s.last_result, c=s.current;
+    $('scene').textContent='🏆'; $('title').textContent=`Round ${lr.round} — result!`;
+    const mine=lr.gained?lr.gained[vid]:undefined;
+    const board=Object.entries(s.scores||{}).map(([id,p])=>({n:(s.players||{})[id]||'?',p})).sort((a,b)=>b.p-a.p);
+    $('main').innerHTML=`${c&&c.art_url?`<img src="${c.art_url}" style="width:100%;border-radius:14px;margin-bottom:10px">`:''}`
+      +`<p style="font-size:20px;color:#ffd166">🏆 Winning answer: “${lr.winner}”</p>`
+      +(lr.lottery?`<p>🎲 It was a tie — the lottery picked this one!</p>`:'')
+      +(mine!==undefined?`<p style="font-size:19px">You scored +${mine} this round · Your total: ${(s.scores||{})[vid]||0}</p>`:'')
+      +`<p>${board.map(e=>`${e.n}: ${e.p}`).join(' · ')}</p>`;
+    $('note').textContent='Next round coming up on the TV…'; return;
+  }
+  if(s.finished && s.game==='quiz'){ $('scene').textContent='🏆'; $('title').textContent='THE WINNERS';
+    const board=Object.entries(s.scores||{}).map(([id,p])=>({n:(s.players||{})[id]||'?',p})).sort((a,b)=>b.p-a.p);
+    $('main').innerHTML=`<p style="font-size:22px;color:#ffd166">👑 Champion${(s.champions||[]).length>1?'s':''}: ${(s.champions||[]).join(' & ')}</p>`
+      +board.map((e,i)=>`<p style="font-size:19px">${i===0?'👑 ':''}${e.n} — ${e.p} points</p>`).join('')
+      +`<p>Your final score: ${(s.scores||{})[vid]||0}</p>`;
+    $('note').textContent='Thanks for playing! 🎉'; return; }
   if(s.finished){ $('scene').textContent='🌕'; $('title').textContent='THE END';
     // Remote players get the whole story on their phone too, not just the TV.
     $('main').innerHTML=(s.history||[]).map((h,i)=>`<div style="text-align:left;margin:18px 0"><div style="font-size:30px">${h.scene}</div><p style="line-height:1.55">${h.text}</p>${h.text_hi?`<p style="line-height:1.6;color:#ffe9a8">${h.text_hi}</p>`:''}${h.winning_choice?`<p><em>Family chose: ${h.winning_choice}</em></p>`:''}</div>`).join('')+'<p>📕 The storybook PDF is on the TV!</p>';
     $('note').textContent=''; return; }
   const c=s.current; if(!c) return;
   if(c.bg&&c.bg.length===2) document.body.style.background=`linear-gradient(180deg,${c.bg[0]},${c.bg[1]})`;
-  $('scene').textContent=c.scene; $('title').textContent='What should Vami do?';
+  $('scene').textContent=c.scene;
+  $('title').textContent = s.game==='quiz' ? `${s.theme||'Quiz'} · Round ${s.chapter+1} of 10` : 'What should Vami do?';
   // The story itself, on every phone — remote family reads along, not just votes.
-  const storyHtml=`${c.art_url?`<img src="${c.art_url}" style="width:100%;border-radius:14px;margin-bottom:10px">`:''}<p style="text-align:left;line-height:1.55;font-size:17px">${c.text}</p>${c.text_hi?`<p style="text-align:left;line-height:1.6;color:#ffe9a8">${c.text_hi}</p>`:''}`;
+  const qHtml = s.game==='quiz' && c.question ? `<p style="text-align:left;font-size:19px;color:#ffd166;line-height:1.5">❓ ${c.question}</p>${c.question_hi?`<p style="text-align:left;line-height:1.6;color:#ffe9a8">${c.question_hi}</p>`:''}<p style="text-align:left;opacity:.85">Every answer is right — the most-voted one wins! Winners get 100, everyone else 50.</p>` : '';
+  const storyHtml=`${c.art_url?`<img src="${c.art_url}" style="width:100%;border-radius:14px;margin-bottom:10px">`:''}<p style="text-align:left;line-height:1.55;font-size:17px">${c.text}</p>${c.text_hi?`<p style="text-align:left;line-height:1.6;color:#ffe9a8">${c.text_hi}</p>`:''}`+qHtml;
   const denom=s.expected||nPlayers, allIn=denom>0 && s.voters>=denom;
   let winnerHtml='';
-  if(allIn){ const wi=Object.keys(s.votes).reduce((a,b)=> (s.votes[a]||0)>=(s.votes[b]||0)?a:b);
+  if(allIn && s.game==='quiz'){ winnerHtml=`<p style="font-size:19px;color:#ffd166">All votes are in — the winning answer is being revealed on the TV… 🏆</p>`; }
+  else if(allIn){ const wi=Object.keys(s.votes).reduce((a,b)=> (s.votes[a]||0)>=(s.votes[b]||0)?a:b);
     winnerHtml=`<p style="font-size:19px;color:#ffd166">🏆 The family chose: “${c.choices[wi]}” — here comes the next page…</p>`; }
   if((s.ballots||{})[vid]!==undefined) myVoteChapter=s.chapter;   // server remembers my vote across reloads
   if(myVoteChapter===s.chapter){
     $('main').innerHTML=storyHtml+winnerHtml;
-    $('note').textContent=`Vote locked in ✓ — ${s.voters} of ${denom} players have voted.`;
+    $('note').textContent=`Vote locked in ✓ — ${s.voters} of ${denom} players have voted.${s.game==='quiz'?` Your score: ${(s.scores||{})[vid]||0}`:''}`;
     return;
   }
   $('main').innerHTML=storyHtml+c.choices.map((t,i)=>`<button onclick="vote(${i},${s.chapter})" id="b${i}">${t}${c.choices_hi&&c.choices_hi[i]?`<span class="hi">${c.choices_hi[i]}</span>`:''}</button>`).join('')+winnerHtml;

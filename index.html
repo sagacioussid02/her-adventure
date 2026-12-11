@@ -75,6 +75,7 @@
 <div id="textHi"></div>
 <div id="choices"></div>
 <div id="meta"></div>
+<div id="scores" style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:1.2vh"></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -84,27 +85,51 @@ function toggleLang(){ narrLang = narrLang==='hi' ? 'en' : 'hi'; localStorage.se
 langLabel();
 let qrSet=false, lastArt='';
 async function startStory(){ await fetch('/api/start',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); refresh(); }
+async function pickGame(g){ await fetch('/api/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({game:g})}); refresh(); }
+async function pickTheme(t){ await fetch('/api/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({game:'quiz',theme:t})}); refresh(); }
 async function refresh(){
   const s=await (await fetch('/api/state')).json();
   if(!qrSet){ const phoneUrl=location.origin+'/phone';
     $('qr').src='https://api.qrserver.com/v1/create-qr-code/?size=200x200&data='+encodeURIComponent(phoneUrl);
     $('qrCaption').textContent='📱 Scan to join & vote: '+phoneUrl; qrSet=true; }
   if(s.phase==='lobby'){ document.body.classList.remove('playing'); document.body.style.background='linear-gradient(180deg,#2b1055,#7597de)';
-    $('artWrap').style.display='none'; $('scrim').style.display='none';
+    $('artWrap').style.display='none'; $('scrim').style.display='none'; $('scores').innerHTML='';
     const names=Object.values(s.players||{});
-    $('scene').textContent='📖✨'; $('text').textContent='Choose Her Adventure — join the game!';
+    $('scene').textContent='📖✨'; $('text').textContent='Choose Her Adventure — join the game, then pick tonight\u2019s game!';
     $('textHi').textContent='खेल में शामिल हों — अपने फ़ोन से QR स्कैन करें';
-    $('choices').innerHTML = names.length
-      ? names.map(n=>`<div class="choice" style="text-align:center">${n} is in! 🎉</div>`).join('')
-      : '<div class="choice" style="text-align:center">Waiting for players to scan & join…</div>';
+    const sel='border-color:#ffe9a8;background:rgba(255,209,102,.35);cursor:pointer';
+    const un='cursor:pointer';
+    let picker=`<div class="choice" style="${s.game==='quiz'?un:sel}" onclick="pickGame('story')">📖 Story Adventure<span class="hi">कहानी वाला खेल — परिवार कहानी चलाता है</span></div>`
+      +`<div class="choice" style="${s.game==='quiz'?sel:un}" onclick="pickGame('quiz')">🏆 The Winning Answer<span class="hi">सब जवाब सही — सबसे ज़्यादा वोट वाला जीतेगा · 100 / 50 अंक</span></div>`;
+    if(s.game==='quiz'){
+      const th=s.theme||(s.themes||[])[0];
+      picker+=`<div style="width:100%;font-size:2.2vh;color:#ffe9a8;margin-top:1vh">Pick a theme:</div>`
+        +(s.themes||[]).map(t=>`<div class="choice" style="${t===th?sel:un};padding:10px 16px" onclick="pickTheme('${t}')">${t}</div>`).join('');
+    }
+    $('choices').innerHTML = picker + (names.length
+      ? `<div style="width:100%">${names.map(n=>`<span class="choice" style="display:inline-block;margin:4px;padding:8px 14px">${n} is in! 🎉</span>`).join('')}</div>`
+      : '<div style="width:100%"><div class="choice" style="text-align:center">Waiting for players to scan & join…</div></div>');
     $('next').style.display='none'; $('book').style.display='none';
     $('startBtn').style.display = names.length ? 'inline-block' : 'none';
+    $('startBtn').textContent = s.game==='quiz' ? '▶ Start the quiz' : '▶ Start the story';
     $('meta').textContent = names.length ? `${names.length} player${names.length>1?'s':''} joined — press Start when everyone's in` : 'No players yet';
     return; }
   $('startBtn').style.display='none';
   if(s.finished){ document.body.classList.remove('playing'); document.body.style.background='linear-gradient(180deg,#0b1035,#3d348b)';
     document.body.style.setProperty('--bg1','#0b1035'); document.body.style.setProperty('--bg2','#3d348b');
     $('artWrap').style.display='none'; $('scrim').style.display='none';
+    if(s.game==='quiz'){
+      $('scene').textContent='🏆🎉';
+      $('text').textContent=`CHAMPION${(s.champions||[]).length>1?'S':''}: ${(s.champions||[]).join(' & ')}! 🏆`;
+      $('textHi').textContent=`आज के विजेता: ${(s.champions||[]).join(' और ')}! पूरे परिवार को बधाई! 🎉`;
+      const board=Object.entries(s.scores||{}).map(([vid,p])=>({n:(s.players||{})[vid]||'?',p})).sort((a,b)=>b.p-a.p);
+      $('choices').innerHTML=board.map((e,i)=>`<div class="choice" style="text-align:center">${i===0?'👑 ':''}${e.n}<span class="votes">${e.p} points</span></div>`).join('');
+      $('next').style.display='none'; $('book').style.display='none'; $('scores').innerHTML='';
+      $('meta').textContent=`🏆 The Winning Answer — ${s.theme||''} · 💰 ≈ $${(s.cost_usd||0).toFixed(3)} for tonight's quiz`;
+      if(!window._champCheered){ window._champCheered=true; showCheer(); }
+      if(!window._counted){ window._counted=true;
+        localStorage.setItem('cha_games', String(parseInt(localStorage.getItem('cha_games')||'0',10)+1)); }
+      return; }
     $('scene').textContent='🌕🎉';
     $('text').textContent=`THE END — tonight's story was: \u201C${s.title||'Our Adventure'}\u201D`;
     $('textHi').textContent=`समाप्त — आज की कहानी थी: \u201C${s.title_hi||''}\u201D नीचे से अपने परिवार की कहानी-पुस्तक (PDF) लें।`;
@@ -124,12 +149,28 @@ async function refresh(){
   $('scene').textContent=c.scene; $('text').textContent=c.text; $('textHi').textContent=c.text_hi||'';
   const denom = s.expected || nPlayers;   // frozen at Start — late joiners can't stall the game
   const allIn = denom>0 && s.voters>=denom;
-  const winIdx = allIn ? Object.keys(s.votes).reduce((a,b)=> (s.votes[a]||0)>=(s.votes[b]||0)?a:b) : -1;
-  $('choices').innerHTML=c.choices.map((t,i)=>`<div class="choice" ${String(i)===String(winIdx)?'style="border-color:#ffe9a8;background:rgba(255,209,102,.35)"':''}>${t}${c.choices_hi&&c.choices_hi[i]?`<span class="hi">${c.choices_hi[i]}</span>`:''}${allIn?`<span class="votes">${(s.votes[i]||0)} votes${String(i)===String(winIdx)?' 🏆':''}</span>`:''}</div>`).join('');
+  let winIdx = allIn ? Object.keys(s.votes).reduce((a,b)=> (s.votes[a]||0)>=(s.votes[b]||0)?a:b) : -1;
+  if(s.phase==='reveal' && s.last_result) winIdx = c.choices.indexOf(s.last_result.winner);
+  const qHead = c.question ? `<div style="width:100%;font-size:3vh;font-weight:bold;color:#ffe9a8">❓ ${c.question}${c.question_hi?`<span style="display:block;font-size:2.3vh;font-weight:normal;margin-top:4px">${c.question_hi}</span>`:''}</div>` : '';
+  $('choices').innerHTML=qHead+c.choices.map((t,i)=>`<div class="choice" ${String(i)===String(winIdx)?'style="border-color:#ffe9a8;background:rgba(255,209,102,.35)"':''}>${t}${c.choices_hi&&c.choices_hi[i]?`<span class="hi">${c.choices_hi[i]}</span>`:''}${allIn?`<span class="votes">${(s.votes[i]||0)} votes${String(i)===String(winIdx)?' 🏆':''}</span>`:''}</div>`).join('');
   const waiting=Object.entries(s.players||{}).filter(([id])=>!((s.ballots||{})[id]!==undefined)).map(([,n])=>n);
-  $('meta').textContent=`Chapter ${s.chapter+1} of 10 · ${s.voters} of ${denom} players voted${waiting.length&&!allIn?` · waiting for: ${waiting.join(', ')}`:''}${s.cost_usd?` · 💰 ≈ $${s.cost_usd.toFixed(3)} so far`:''}`;
+  $('meta').textContent= s.game==='quiz'
+    ? `Round ${s.chapter+1} of 10 · ${s.theme||''} · ${s.voters} of ${denom} players voted${waiting.length&&!allIn?` · waiting for: ${waiting.join(', ')}`:''}${s.cost_usd?` · 💰 ≈ $${s.cost_usd.toFixed(3)} so far`:''}`
+    : `Chapter ${s.chapter+1} of 10 · ${s.voters} of ${denom} players voted${waiting.length&&!allIn?` · waiting for: ${waiting.join(', ')}`:''}${s.cost_usd?` · 💰 ≈ $${s.cost_usd.toFixed(3)} so far`:''}`;
+  if(s.game==='quiz'){
+    const board=Object.entries(s.scores||{}).map(([vid,p])=>({n:(s.players||{})[vid]||'?',p})).sort((a,b)=>b.p-a.p);
+    $('scores').innerHTML=board.map((e,i)=>`<span style="background:rgba(20,10,40,.6);border:1.5px solid #ffd166;border-radius:999px;padding:6px 14px;font-size:2vh">${i===0?'👑 ':''}${e.n} · ${e.p}</span>`).join('');
+  } else $('scores').innerHTML='';
   setFx(c);
-  if(allIn && window._transCh!==s.chapter){
+  if(s.game==='quiz' && s.phase==='reveal' && s.last_result && window._revealRound!==s.last_result.round){
+    window._revealRound=s.last_result.round;
+    showQuizReveal(s.last_result, s.players);
+  }
+  if(s.game==='quiz' && allIn && s.phase==='playing' && window._settleCh!==s.chapter){
+    window._settleCh=s.chapter;
+    setTimeout(async()=>{ await fetch('/api/next',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); refresh(); }, 1200);
+  }
+  if(s.game!=='quiz' && allIn && window._transCh!==s.chapter){
     window._transCh=s.chapter;
     setTimeout(()=>{ if(window._transCh===s.chapter) showTransition(c, parseInt(winIdx,10)); }, 1000); }
   if(window._lastCh!==s.chapter){ window._lastCh=s.chapter;
@@ -161,12 +202,23 @@ function showTransition(c, wi){
   const ch=window._transCh;
   setTimeout(()=>{ el.classList.remove('show'); if(window._transCh===ch) next(); }, 7000);
 }
+function showQuizReveal(lr, players){
+  const pts=Object.entries(lr.gained||{}).map(([vid,p])=>`${(players||{})[vid]||'Player'} +${p}`).join(' · ');
+  $('transBig').textContent=`🏆 Winning answer: “${lr.winner}”`;
+  $('transPara').textContent= lr.lottery
+    ? `It was a TIE! 🎲 The lottery picked one from: ${(lr.tied||[]).join(' · ')}`
+    : 'A clear winner — the family has spoken! 🎉';
+  $('transCheer').textContent= pts ? `⭐ ${pts}` : '';
+  const el=$('transition'); el.classList.add('show');
+  setTimeout(async()=>{ el.classList.remove('show');
+    await fetch('/api/next',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); refresh(); }, 7000);
+}
 async function next(){ $('transition').classList.remove('show'); window._transCh=-99;
   await fetch('/api/next',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); refresh(); }
 async function restart(){ const games=parseInt(localStorage.getItem('cha_games')||'0',10);
   const mode = games>=1 ? 'ai' : 'demo';   // first game: built-in story; after that: AI-written (server falls back if no key yet)
   await fetch('/api/restart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode})});
-  window._counted=false; window._autoCh=-1; window._transCh=-99; $('transition').classList.remove('show'); $('book').style.display='none'; refresh(); }
+  window._counted=false; window._autoCh=-1; window._transCh=-99; window._settleCh=-1; window._revealRound=-1; window._champCheered=false; $('transition').classList.remove('show'); $('book').style.display='none'; refresh(); }
 async function exportBook(){
   const d=await (await fetch('/api/export')).json();
   const pages=d.history.map((h,i)=>`<section class="page"><div style="font-size:64px">${h.scene}</div>${h.art_url?`<img crossorigin="anonymous" src="${h.art_url}" style="max-width:100%;border-radius:16px">`:''}<h2>Chapter ${i+1}</h2><p>${h.text}</p>${h.text_hi?`<p style="color:#8a5a13">${h.text_hi}</p>`:''}${h.winning_choice?`<p><em>The family chose: ${h.winning_choice}</em></p>`:''}</section>`).join('');
@@ -276,7 +328,10 @@ async function narrate(t){
 }
 setInterval(async()=>{ if(location.search.includes('silent')) return;
   const s=await (await fetch('/api/state')).json();
-  const c=s.current; const t=c ? (narrLang==='hi' ? (c.text_hi||c.text) : c.text) : (s.finished?'समाप्त।':'');
+  const c=s.current; let t='';
+  if(c){ t = narrLang==='hi' ? (c.text_hi||c.text) : c.text;
+    if(s.game==='quiz' && c.question) t += ' ' + (narrLang==='hi' ? (c.question_hi||c.question) : c.question); }
+  else if(s.finished) t = s.game==='quiz' && (s.champions||[]).length ? `आज के विजेता हैं: ${s.champions.join(' और ')}! बधाई हो!` : 'समाप्त।';
   if(t&&t!==lastText){ lastText=t; narrate(t); }
 },2000);
 </script></body></html>
