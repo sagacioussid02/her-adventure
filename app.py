@@ -203,7 +203,8 @@ def current_export():
             "game": state.get("game", "story"), "theme": state.get("theme"),
             "scores": {state["players"].get(v, v): p
                        for v, p in (state.get("scores") or {}).items()},
-            "champions": state.get("champions", [])}
+            "champions": state.get("champions", []),
+            "wolf": state.get("wolf")}
 
 def save_game_firestore(export, doc_id):
     try:
@@ -354,7 +355,7 @@ def llm_quiz(theme):
     state["cost_usd"] = est_cost(state["usage"])
     quiz = json.loads(resp["choices"][0]["message"]["content"])
     rounds = quiz.get("rounds") or []
-    if len(rounds) < QUIZ_ROUNDS:
+    if len(rounds) < 8:  # models often return 8-9 rounds; a shorter quiz is fine
         raise ValueError(f"quiz too short: {len(rounds)} rounds")
     for i, rd in enumerate(rounds[:QUIZ_ROUNDS]):
         rd.setdefault("text_hi", ""); rd.setdefault("question_hi", "")
@@ -468,7 +469,9 @@ def start_game(mode="demo"):
                  usage=fresh_usage(), cost_usd=0.0,
                  phase="lobby", ballots={}, expected=0,
                  game="story", theme=None, scores={}, last_result=None,
-                 champions=[], quiz_rounds=None, themes=QUIZ_THEMES)
+                 champions=[], quiz_rounds=None, themes=QUIZ_THEMES,
+                 quiz_total=10, wolf=None)
+    WOLF.clear()
     state["current"] = None
     log("game_opened", mode=state["mode"], ai_available=state["ai_available"],
         firestore=firestore_enabled(), players=len(state["players"]))
@@ -500,6 +503,7 @@ def begin_quiz():
     state["theme"] = theme
     quiz = make_quiz(theme)
     state["quiz_rounds"] = quiz["rounds"]
+    state["quiz_total"] = len(quiz["rounds"])
     state["title"] = quiz.get("title") or f"The Winning Answer — {theme}"
     state["title_hi"] = quiz.get("title_hi") or ""
     state["scores"] = {vid: 0 for vid in state["players"]}
@@ -521,7 +525,7 @@ def advance_quiz():
     if state["phase"] == "reveal":
         state["last_result"] = None
         nxt = state["chapter"] + 1
-        if nxt >= QUIZ_ROUNDS:
+        if nxt >= len(state["quiz_rounds"] or []):
             state["finished"] = True
             state["phase"] = "finished"
             state["current"] = None
@@ -571,6 +575,211 @@ def advance_quiz():
         tallies=json.dumps(tallies), cost_usd=state.get("cost_usd", 0))
     state["phase"] = "reveal"
 
+# ---------------- Game 3: Werewolf (Sidd, Dec 11) ----------------
+# The TV is the narrator — nobody sits out. Secret roles live ONLY in the
+# module-level WOLF dict, which is never sent in /api/state; each phone
+# reads its own secrets via /api/me. Public wolf info rides in state["wolf"].
+WOLF = {}
+WOLF_MIN = 4
+
+def _wname(vid):
+    return state["players"].get(vid, "?")
+
+def begin_wolf():
+    if state["phase"] != "lobby":
+        return
+    vids = list(state["players"].keys())
+    if len(vids) < WOLF_MIN:
+        log("wolf_start_blocked", players=len(vids))
+        return
+    n = len(vids)
+    roles = ["werewolf"] * (2 if n >= 6 else 1) + ["seer"]
+    if n >= 5:
+        roles.append("doctor")
+    roles += ["villager"] * (n - len(roles))
+    random.shuffle(roles)
+    WOLF.clear()
+    WOLF.update(role={v: roles[i] for i, v in enumerate(vids)},
+                alive=set(vids), night={}, seer_note={}, day_ballots={},
+                winner=None)
+    state["wolf"] = {"day": 1, "alive": list(vids), "dead": [],
+                     "dawn": None, "day_result": None, "reveal": None}
+    state["expected"] = n
+    state["phase"] = "night"
+    state["title"] = "Werewolf — The Village Sleeps"
+    state["title_hi"] = "भेड़िया — गाँव सो गया"
+    state["current"] = {
+        "scene": "🌕🐺", "bg": ["#0b0620", "#2b1055"],
+        "text": "Night falls on the village… everyone, close your eyes. But somewhere in the dark, a werewolf opens its eyes. Check your phone — your secret role is waiting.",
+        "text_hi": "गाँव पर रात छा गई… सब आँखें बंद करो। लेकिन अँधेरे में कहीं एक भेड़िया आँखें खोलता है। अपना फ़ोन देखो — तुम्हारी गुप्त भूमिका वहाँ है।",
+        "choices": [], "choices_hi": [], "art_url": ""}
+    log("wolf_started", players=n, wolves=roles.count("werewolf"))
+
+def _wolf_night_done():
+    need = [v for v in WOLF["alive"] if WOLF["role"][v] in ("werewolf", "seer", "doctor")]
+    return bool(need) and all(v in WOLF["night"] for v in need)
+
+def _wolf_check_end():
+    wolves = [v for v in WOLF["alive"] if WOLF["role"][v] == "werewolf"]
+    others = [v for v in WOLF["alive"] if WOLF["role"][v] != "werewolf"]
+    win = None
+    if not wolves:
+        win = "village"
+    elif len(wolves) >= len(others):
+        win = "wolves"
+    if not win:
+        return False
+    WOLF["winner"] = win
+    state["finished"] = True
+    state["phase"] = "finished"
+    state["wolf"]["reveal"] = dict(WOLF["role"])
+    state["champions"] = [_wname(v) for v in WOLF["role"]
+                          if (WOLF["role"][v] == "werewolf") == (win == "wolves")]
+    state["current"] = None
+    state["history"].append({
+        "scene": "🐺", "art_url": "", "text_hi": "",
+        "text": "The village wins! Every werewolf is gone." if win == "village"
+                else "The werewolves win! The village never stood a chance.",
+        "winning_choice": win, "winning_choice_hi": ""})
+    log("game_finished", game="wolf", winner=win,
+        champions=",".join(state["champions"]))
+    firestore_save_finished()
+    return True
+
+def _wolf_resolve_night():
+    acts = WOLF["night"]
+    picks = [acts[v] for v in WOLF["alive"]
+             if WOLF["role"][v] == "werewolf" and v in acts]
+    victim = picks[0] if picks else None
+    saved = bool(victim) and any(WOLF["role"][v] == "doctor" and acts.get(v) == victim
+                                 for v in WOLF["alive"])
+    for v in WOLF["alive"]:
+        if WOLF["role"][v] == "seer" and v in acts:
+            t = acts[v]
+            WOLF["seer_note"] = {"target": t, "name": _wname(t),
+                                 "is_wolf": WOLF["role"][t] == "werewolf",
+                                 "day": state["wolf"]["day"]}
+    died = None
+    if victim and not saved:
+        died = victim
+        WOLF["alive"].discard(victim)
+        state["wolf"]["dead"].append({"vid": victim, "role": WOLF["role"][victim], "how": "night"})
+        state["wolf"]["alive"] = [v for v in state["wolf"]["alive"] if v in WOLF["alive"]]
+    if died:
+        txt = (f"Dawn breaks… oh no! {_wname(died)} was found by the village well. "
+               f"{_wname(died)} was a {WOLF['role'][died]}! Villagers — talk, suspect, and vote today.")
+        hi = f"सुबह हो गई… अरे नहीं! {_wname(died)} कुएँ के पास मिले। गाँववालों — आज बात करो और वोट दो!"
+    elif victim:
+        txt = ("Dawn breaks… and what a miracle! The doctor's herbs saved a life in the night. "
+               "Nobody died — but a wolf still walks among you…")
+        hi = "सुबह हो गई… और क्या चमत्कार! डॉक्टर ने रात में एक जान बचा ली। कोई नहीं मरा — लेकिन भेड़िया अब भी तुम्हारे बीच है…"
+    else:
+        txt = "Dawn breaks over a quiet village. Nobody was harmed in the night… this time."
+        hi = "शांत गाँव पर सुबह हो गई। इस बार रात में किसी को कुछ नहीं हुआ।"
+    state["wolf"]["dawn"] = {"died": died, "saved": saved}
+    state["current"] = {"scene": "🌅", "bg": ["#3b1d5a", "#b3541e"], "text": txt,
+                        "text_hi": hi, "choices": [], "choices_hi": [], "art_url": ""}
+    state["phase"] = "dawn"
+    WOLF["night"] = {}
+    log("wolf_dawn", day=state["wolf"]["day"],
+        died=_wname(died) if died else None, saved=saved)
+    _wolf_check_end()
+
+def _wolf_resolve_day():
+    tallies = {}
+    for t in WOLF["day_ballots"].values():
+        tallies[t] = tallies.get(t, 0) + 1
+    out, tie = None, False
+    if tallies:
+        top = max(tallies.values())
+        leaders = [t for t, c in tallies.items() if c == top]
+        if len(leaders) == 1:
+            out = leaders[0]
+        else:
+            tie = True
+    if out:
+        WOLF["alive"].discard(out)
+        state["wolf"]["dead"].append({"vid": out, "role": WOLF["role"][out], "how": "vote"})
+        state["wolf"]["alive"] = [v for v in state["wolf"]["alive"] if v in WOLF["alive"]]
+        txt = (f"The village has spoken! {_wname(out)} is banished… and the truth comes out: "
+               f"{_wname(out)} was a {WOLF['role'][out]}!")
+        hi = f"गाँव ने फ़ैसला सुना दिया! {_wname(out)} बाहर — और वो एक {WOLF['role'][out]} थे!"
+    else:
+        txt = ("The village argued until sunset but could not agree. "
+               "Nobody is banished today.")
+        hi = "गाँव सूरज डूबने तक बहस करता रहा, पर कोई फ़ैसला नहीं हुआ। आज कोई बाहर नहीं हुआ।"
+    state["wolf"]["day_result"] = {"out": out, "tie": tie,
+                                   "tallies": {_wname(t): c for t, c in tallies.items()}}
+    WOLF["day_ballots"] = {}
+    state["current"] = {"scene": "🌇", "bg": ["#40224d", "#8a3324"], "text": txt,
+                        "text_hi": hi, "choices": [], "choices_hi": [], "art_url": ""}
+    state["phase"] = "day_result"
+    log("wolf_day", day=state["wolf"]["day"], out=_wname(out) if out else None, tie=tie)
+
+def wolf_advance():
+    """TV/host step: dawn -> day vote; day_result -> next night (or finish)."""
+    if state.get("game") != "wolf" or state["finished"]:
+        return
+    if state["phase"] == "dawn":
+        state["phase"] = "day"
+        state["current"] = {
+            "scene": "🗳️", "bg": ["#1d2b53", "#5a3b1d"],
+            "text": "Villagers, talk it out! Who is acting suspicious? Vote on your phones — the most-voted player is banished.",
+            "text_hi": "गाँववालों, बात करो! कौन संदिग्ध है? फ़ोन से वोट दो — सबसे ज़्यादा वोट वाला बाहर होगा।",
+            "choices": [], "choices_hi": [], "art_url": ""}
+    elif state["phase"] == "day_result":
+        if _wolf_check_end():
+            return
+        state["wolf"]["day"] += 1
+        state["phase"] = "night"
+        state["current"] = {
+            "scene": "🌕🐺", "bg": ["#0b0620", "#2b1055"],
+            "text": "Night falls on the village once more… eyes closed, everyone. The werewolf wakes again.",
+            "text_hi": "गाँव पर फिर रात छा गई… सब आँखें बंद करो। भेड़िया फिर जागता है।",
+            "choices": [], "choices_hi": [], "art_url": ""}
+
+def wolf_act(vid, target):
+    """A secret night action or a day vote from one phone. Returns ok."""
+    if state.get("game") != "wolf" or vid not in WOLF.get("role", {}):
+        return False
+    if vid not in WOLF["alive"] or target not in WOLF["alive"]:
+        return False
+    if state["phase"] == "night":
+        role = WOLF["role"][vid]
+        if role not in ("werewolf", "seer", "doctor"):
+            return False
+        if target == vid and role != "doctor":
+            return False
+        WOLF["night"][vid] = target
+        log("wolf_act", day=state["wolf"]["day"], role=role)
+        if _wolf_night_done():
+            _wolf_resolve_night()
+        return True
+    if state["phase"] == "day":
+        if target == vid:
+            return False
+        WOLF["day_ballots"][vid] = target
+        log("wolf_vote", day=state["wolf"]["day"], votes=len(WOLF["day_ballots"]))
+        if len(WOLF["day_ballots"]) >= len(WOLF["alive"]):
+            _wolf_resolve_day()
+        return True
+    return False
+
+def wolf_me(vid):
+    """The private slice for one phone — role, secrets, action status."""
+    if vid not in WOLF.get("role", {}):
+        return {"ok": False}
+    role = WOLF["role"][vid]
+    me = {"ok": True, "role": role, "alive": vid in WOLF["alive"],
+          "phase": state["phase"], "winner": WOLF.get("winner"),
+          "night_acted": vid in WOLF["night"],
+          "my_night_target": WOLF["night"].get(vid),
+          "day_voted": vid in WOLF["day_ballots"],
+          "seer_note": WOLF.get("seer_note") if role == "seer" else None,
+          "pack": [_wname(v) for v in WOLF["role"]
+                   if WOLF["role"][v] == "werewolf" and v != vid] if role == "werewolf" else []}
+    return me
+
 def advance():
     cur = state["current"]
     if not cur or state["finished"]:
@@ -619,6 +828,10 @@ class H(BaseHTTPRequestHandler):
         if self.path in ("/", "/index.html"): self.send_file("index.html")
         elif self.path.startswith("/phone"): self.send_file("phone.html")
         elif self.path == "/api/state": self.send_json(state)
+        elif self.path.startswith("/api/me"):
+            from urllib.parse import urlparse, parse_qs
+            vid = (parse_qs(urlparse(self.path).query).get("voter_id") or [""])[0]
+            self.send_json(wolf_me(vid))
         elif self.path == "/api/export":
             if state["history"]:
                 self.send_json(current_export())
@@ -648,15 +861,25 @@ class H(BaseHTTPRequestHandler):
         elif self.path == "/api/setup":
             if state["phase"] == "lobby":
                 g = str(data.get("game") or "story")
-                state["game"] = g if g in ("story", "quiz") else "story"
+                state["game"] = g if g in ("story", "quiz", "wolf") else "story"
                 t = str(data.get("theme") or "")
                 if t in QUIZ_THEMES: state["theme"] = t
                 log("game_setup", game=state["game"], theme=state.get("theme"))
             self.send_json(state)
         elif self.path == "/api/start":
             if state.get("game") == "quiz": begin_quiz()
+            elif state.get("game") == "wolf": begin_wolf()
             else: begin_story()
             self.send_json(state)
+        elif self.path == "/api/leave":
+            vid = str(data.get("voter_id") or "")
+            if state["phase"] == "lobby" and vid in state["players"]:
+                del state["players"][vid]
+                log("player_left", players=len(state["players"]))
+            self.send_json({"ok": True, "players": state["players"]})
+        elif self.path == "/api/act":
+            ok = wolf_act(str(data.get("voter_id") or ""), str(data.get("target") or ""))
+            self.send_json({"ok": ok, "state": state})
         elif self.path == "/api/vote":
             vid = str(data.get("voter_id") or "")
             try: i = int(data.get("choice"))
@@ -674,6 +897,7 @@ class H(BaseHTTPRequestHandler):
                             "voters": state["voters"], "players": len(state["players"])})
         elif self.path == "/api/next":
             if state.get("game") == "quiz": advance_quiz()
+            elif state.get("game") == "wolf": wolf_advance()
             else: advance()
             self.send_json(state)
         elif self.path == "/api/restart":

@@ -99,8 +99,9 @@ async function refresh(){
     $('textHi').textContent='खेल में शामिल हों — अपने फ़ोन से QR स्कैन करें';
     const sel='border-color:#ffe9a8;background:rgba(255,209,102,.35);cursor:pointer';
     const un='cursor:pointer';
-    let picker=`<div class="choice" style="${s.game==='quiz'?un:sel}" onclick="pickGame('story')">📖 Story Adventure<span class="hi">कहानी वाला खेल — परिवार कहानी चलाता है</span></div>`
-      +`<div class="choice" style="${s.game==='quiz'?sel:un}" onclick="pickGame('quiz')">🏆 The Winning Answer<span class="hi">सब जवाब सही — सबसे ज़्यादा वोट वाला जीतेगा · 100 / 50 अंक</span></div>`;
+    let picker=`<div class="choice" style="${s.game==='story'?sel:un}" onclick="pickGame('story')">📖 Story Adventure<span class="hi">कहानी वाला खेल — परिवार कहानी चलाता है</span></div>`
+      +`<div class="choice" style="${s.game==='quiz'?sel:un}" onclick="pickGame('quiz')">🏆 The Winning Answer<span class="hi">सब जवाब सही — सबसे ज़्यादा वोट वाला जीतेगा · 100 / 50 अंक</span></div>`
+      +`<div class="choice" style="${s.game==='wolf'?sel:un}" onclick="pickGame('wolf')">🐺 Werewolf<span class="hi">भेड़िया — गुप्त भूमिकाएँ, TV सुनाएगा कहानी · कम से कम 4 खिलाड़ी</span></div>`;
     if(s.game==='quiz'){
       const th=s.theme||(s.themes||[])[0];
       picker+=`<div style="width:100%;font-size:2.2vh;color:#ffe9a8;margin-top:1vh">Pick a theme:</div>`
@@ -111,13 +112,27 @@ async function refresh(){
       : '<div style="width:100%"><div class="choice" style="text-align:center">Waiting for players to scan & join…</div></div>');
     $('next').style.display='none'; $('book').style.display='none';
     $('startBtn').style.display = names.length ? 'inline-block' : 'none';
-    $('startBtn').textContent = s.game==='quiz' ? '▶ Start the quiz' : '▶ Start the story';
-    $('meta').textContent = names.length ? `${names.length} player${names.length>1?'s':''} joined — press Start when everyone's in` : 'No players yet';
+    $('startBtn').textContent = s.game==='quiz' ? '▶ Start the quiz' : s.game==='wolf' ? '▶ Start Werewolf' : '▶ Start the story';
+    $('meta').textContent = s.game==='wolf' && names.length<4 ? `🐺 Werewolf needs at least 4 players — ${names.length} joined so far` : names.length ? `${names.length} player${names.length>1?'s':''} joined — press Start when everyone's in` : 'No players yet';
     return; }
   $('startBtn').style.display='none';
   if(s.finished){ document.body.classList.remove('playing'); document.body.style.background='linear-gradient(180deg,#0b1035,#3d348b)';
     document.body.style.setProperty('--bg1','#0b1035'); document.body.style.setProperty('--bg2','#3d348b');
     $('artWrap').style.display='none'; $('scrim').style.display='none';
+    if(s.game==='wolf'){
+      const w=s.wolf||{}; const villageWon = (w.reveal && s.champions||[]).length && !(s.champions||[]).some(n=>Object.entries(w.reveal||{}).some(([vid,r])=>r==='werewolf'&&(s.players||{})[vid]===n));
+      $('scene').textContent= villageWon ? '🎉🏡' : '🐺🌕';
+      $('text').textContent= villageWon ? `THE VILLAGE WINS! 🎉 The werewolves are gone — well played, detectives!` : `THE WEREWOLVES WIN! 🐺 They fooled the whole village!`;
+      $('textHi').textContent= villageWon ? 'गाँव जीत गया! 🎉 भेड़िये ख़त्म हो गए!' : 'भेड़िये जीत गए! 🐺 उन्होंने पूरे गाँव को बेवक़ूफ़ बनाया!';
+      const rev=Object.entries(w.reveal||{}).map(([vid,r])=>({n:(s.players||{})[vid]||'?',r})).sort((a,b)=>(a.r==='werewolf'?0:1)-(b.r==='werewolf'?0:1));
+      const em={werewolf:'🐺',seer:'🔮',doctor:'💊',villager:'🧑‍🌾'};
+      $('choices').innerHTML=rev.map(e=>`<div class="choice" style="text-align:center">${em[e.r]||''} ${e.n}<span class="votes">${e.r}</span></div>`).join('');
+      $('next').style.display='none'; $('book').style.display='none'; $('scores').innerHTML='';
+      $('meta').textContent=`🐺 Werewolf — the truth is out! Thanks for playing.`;
+      if(!window._champCheered){ window._champCheered=true; showCheer(); }
+      if(!window._counted){ window._counted=true;
+        localStorage.setItem('cha_games', String(parseInt(localStorage.getItem('cha_games')||'0',10)+1)); }
+      return; }
     if(s.game==='quiz'){
       $('scene').textContent='🏆🎉';
       $('text').textContent=`CHAMPION${(s.champions||[]).length>1?'S':''}: ${(s.champions||[]).join(' & ')}! 🏆`;
@@ -154,10 +169,21 @@ async function refresh(){
   const qHead = c.question ? `<div style="width:100%;font-size:3vh;font-weight:bold;color:#ffe9a8">❓ ${c.question}${c.question_hi?`<span style="display:block;font-size:2.3vh;font-weight:normal;margin-top:4px">${c.question_hi}</span>`:''}</div>` : '';
   $('choices').innerHTML=qHead+c.choices.map((t,i)=>`<div class="choice" ${String(i)===String(winIdx)?'style="border-color:#ffe9a8;background:rgba(255,209,102,.35)"':''}>${t}${c.choices_hi&&c.choices_hi[i]?`<span class="hi">${c.choices_hi[i]}</span>`:''}${allIn?`<span class="votes">${(s.votes[i]||0)} votes${String(i)===String(winIdx)?' 🏆':''}</span>`:''}</div>`).join('');
   const waiting=Object.entries(s.players||{}).filter(([id])=>!((s.ballots||{})[id]!==undefined)).map(([,n])=>n);
-  $('meta').textContent= s.game==='quiz'
-    ? `Round ${s.chapter+1} of 10 · ${s.theme||''} · ${s.voters} of ${denom} players voted${waiting.length&&!allIn?` · waiting for: ${waiting.join(', ')}`:''}${s.cost_usd?` · 💰 ≈ $${s.cost_usd.toFixed(3)} so far`:''}`
+  $('meta').textContent= s.game==='wolf'
+    ? `🐺 Werewolf · ${s.phase==='night'?`Night ${s.wolf.day} — the village sleeps…`:s.phase==='dawn'?`Dawn of day ${s.wolf.day}`:s.phase==='day'?`Day ${s.wolf.day} — discuss & vote!`:`Day ${s.wolf.day} — the verdict`}`
+    : s.game==='quiz'
+    ? `Round ${s.chapter+1} of ${s.quiz_total||10} · ${s.theme||''} · ${s.voters} of ${denom} players voted${waiting.length&&!allIn?` · waiting for: ${waiting.join(', ')}`:''}${s.cost_usd?` · 💰 ≈ $${s.cost_usd.toFixed(3)} so far`:''}`
     : `Chapter ${s.chapter+1} of 10 · ${s.voters} of ${denom} players voted${waiting.length&&!allIn?` · waiting for: ${waiting.join(', ')}`:''}${s.cost_usd?` · 💰 ≈ $${s.cost_usd.toFixed(3)} so far`:''}`;
-  if(s.game==='quiz'){
+  if(s.game==='wolf'){
+    const w=s.wolf||{}; const deadIds=new Set((w.dead||[]).map(d=>d.vid));
+    $('scores').innerHTML=Object.entries(s.players||{}).map(([vid,n])=>`<span style="background:rgba(20,10,40,.6);border:1.5px solid ${deadIds.has(vid)?'#888':'#ffd166'};border-radius:999px;padding:6px 14px;font-size:2vh;${deadIds.has(vid)?'opacity:.55;text-decoration:line-through':''}">${deadIds.has(vid)?'👻 ':'🧑 '}${n}</span>`).join('');
+    const stepKey=s.phase+':'+(w.day||1);
+    if((s.phase==='dawn'||s.phase==='day_result') && window._wolfStep!==stepKey){
+      window._wolfStep=stepKey;
+      setTimeout(async()=>{ await fetch('/api/next',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); refresh(); }, 9000);
+    }
+  }
+  else if(s.game==='quiz'){
     const board=Object.entries(s.scores||{}).map(([vid,p])=>({n:(s.players||{})[vid]||'?',p})).sort((a,b)=>b.p-a.p);
     $('scores').innerHTML=board.map((e,i)=>`<span style="background:rgba(20,10,40,.6);border:1.5px solid #ffd166;border-radius:999px;padding:6px 14px;font-size:2vh">${i===0?'👑 ':''}${e.n} · ${e.p}</span>`).join('');
   } else $('scores').innerHTML='';
@@ -170,7 +196,7 @@ async function refresh(){
     window._settleCh=s.chapter;
     setTimeout(async()=>{ await fetch('/api/next',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); refresh(); }, 1200);
   }
-  if(s.game!=='quiz' && allIn && window._transCh!==s.chapter){
+  if(s.game==='story' && allIn && window._transCh!==s.chapter){
     window._transCh=s.chapter;
     setTimeout(()=>{ if(window._transCh===s.chapter) showTransition(c, parseInt(winIdx,10)); }, 1000); }
   if(window._lastCh!==s.chapter){ window._lastCh=s.chapter;

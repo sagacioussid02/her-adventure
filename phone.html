@@ -30,6 +30,8 @@ async function join(name){
 async function autoJoin(){ if(myName && !joined){ const r=await post('/api/join',{voter_id:vid,name:myName}); joined=r.ok; } }
 async function refresh(){
   const s=await (await fetch('/api/state')).json();
+  window._me=null;
+  if(s.game==='wolf'){ try{ window._me=await (await fetch('/api/me?voter_id='+vid)).json(); }catch(e){} }
   await autoJoin();
   const nPlayers=Object.keys(s.players||{}).length;
   if(!joined){
@@ -49,7 +51,46 @@ async function refresh(){
     $('main').innerHTML='';
     $('note').textContent = s.game==='quiz'
       ? `🏆 Tonight: The Winning Answer — theme: ${s.theme||(s.themes||[])[0]||''}. ${nPlayers} player${nPlayers>1?'s':''} joined. Waiting for the host to start on the TV…`
+      : s.game==='wolf'
+      ? `🐺 Tonight: Werewolf! You'll get a SECRET role on this phone when the game starts. ${nPlayers} player${nPlayers>1?'s':''} joined (needs 4+). Waiting for the host…`
       : `${nPlayers} player${nPlayers>1?'s':''} joined. Waiting for the host to start the story on the TV…`;
+    return;
+  }
+  if(s.game==='wolf'){
+    const me=window._me||{}; const w=s.wolf||{};
+    const em={werewolf:'🐺',seer:'🔮',doctor:'💊',villager:'🧑‍🌾'};
+    const roleCard = me.ok ? `<div style="border:2px solid #ffd166;border-radius:16px;padding:14px;margin-bottom:12px;background:rgba(20,10,40,.55)"><div style="font-size:40px">${em[me.role]||'❓'}</div><p style="font-size:20px;margin:6px 0">You are the <b>${me.role}</b>${me.alive?'':' — 👻 you are out!'}</p>`
+      + (me.role==='werewolf' ? `<p style="margin:4px 0">Hunt one villager each night.${me.pack&&me.pack.length?` Your pack: ${me.pack.join(', ')}`:''} Don't get caught!</p>` : '')
+      + (me.role==='seer' ? `<p style="margin:4px 0">Each night, peek at one player: wolf or not?${me.seer_note&&me.seer_note.name?`<br>🔮 Last peek: <b>${me.seer_note.name}</b> is ${me.seer_note.is_wolf?'🐺 A WEREWOLF!':'✅ not a wolf'}`:''}</p>` : '')
+      + (me.role==='doctor' ? `<p style="margin:4px 0">Each night, choose one player to protect — you may protect yourself.</p>` : '')
+      + (me.role==='villager' ? `<p style="margin:4px 0">No powers — just sharp eyes. Talk by day, vote the wolf out!</p>` : '')
+      + `</div>` : '';
+    if(s.finished){
+      $('scene').textContent='🐺'; $('title').textContent='THE TRUTH IS OUT';
+      const rev=Object.entries(w.reveal||{}).map(([id,r])=>`<p style="font-size:18px">${em[r]||''} ${(s.players||{})[id]||'?'} — ${r}</p>`).join('');
+      $('main').innerHTML=roleCard+`<p style="font-size:20px;color:#ffd166">Winning side: ${(s.champions||[]).join(', ')}</p>`+rev;
+      $('note').textContent='Thanks for playing! 🎉'; return;
+    }
+    const c=s.current;
+    if(c&&c.bg&&c.bg.length===2) document.body.style.background=`linear-gradient(180deg,${c.bg[0]},${c.bg[1]})`;
+    $('scene').textContent=c?c.scene:'🐺';
+    const aliveOthers=Object.entries(s.players||{}).filter(([id])=>(w.alive||[]).includes(id)&&id!==vid);
+    const aliveAll=Object.entries(s.players||{}).filter(([id])=>(w.alive||[]).includes(id));
+    let action='';
+    if(me.ok && !me.alive){ action=`<p>👻 You're out — enjoy the show, and no hints to the living!</p>`; }
+    else if(s.phase==='night'){
+      if(me.role==='villager') action=`<p style="font-size:19px">😴 You are asleep… the night creatures are moving. Keep this screen hidden!</p>`;
+      else if(me.night_acted) action=`<p style="font-size:19px">✅ Done for tonight — waiting for the others…</p>`;
+      else if(me.ok){ const list = me.role==='doctor'?aliveAll:aliveOthers;
+        action=`<p style="font-size:19px">${me.role==='werewolf'?'🐺 Choose tonight\u2019s victim:':me.role==='seer'?'🔮 Peek at one player:':'💊 Protect one player tonight:'}</p>`+list.map(([id,n])=>`<button onclick="act('${id}')">${n}</button>`).join(''); }
+    }
+    else if(s.phase==='day'){
+      if(me.day_voted) action=`<p style="font-size:19px">🗳️ Vote locked in — waiting for the village…</p>`;
+      else action=`<p style="font-size:19px">🗳️ Who is the werewolf? Vote to banish:</p>`+aliveOthers.map(([id,n])=>`<button onclick="act('${id}')">${n}</button>`).join('');
+    }
+    $('title').textContent = s.phase==='night' ? `🌙 Night ${w.day||1}` : s.phase==='dawn' ? `🌅 Dawn — Day ${w.day||1}` : `☀️ Day ${w.day||1}`;
+    $('main').innerHTML=roleCard+(c?`<p style="text-align:left;line-height:1.55;font-size:17px">${c.text}</p>`:'')+action;
+    $('note').textContent='🤫 Keep your role secret — this screen is only for you!';
     return;
   }
   if(s.phase==='reveal' && s.game==='quiz' && s.last_result){
@@ -77,7 +118,7 @@ async function refresh(){
   const c=s.current; if(!c) return;
   if(c.bg&&c.bg.length===2) document.body.style.background=`linear-gradient(180deg,${c.bg[0]},${c.bg[1]})`;
   $('scene').textContent=c.scene;
-  $('title').textContent = s.game==='quiz' ? `${s.theme||'Quiz'} · Round ${s.chapter+1} of 10` : 'What should Vami do?';
+  $('title').textContent = s.game==='quiz' ? `${s.theme||'Quiz'} · Round ${s.chapter+1} of ${s.quiz_total||10}` : 'What should Vami do?';
   // The story itself, on every phone — remote family reads along, not just votes.
   const qHtml = s.game==='quiz' && c.question ? `<p style="text-align:left;font-size:19px;color:#ffd166;line-height:1.5">❓ ${c.question}</p>${c.question_hi?`<p style="text-align:left;line-height:1.6;color:#ffe9a8">${c.question_hi}</p>`:''}<p style="text-align:left;opacity:.85">Every answer is right — the most-voted one wins! Winners get 100, everyone else 50.</p>` : '';
   const storyHtml=`${c.art_url?`<img src="${c.art_url}" style="width:100%;border-radius:14px;margin-bottom:10px">`:''}<p style="text-align:left;line-height:1.55;font-size:17px">${c.text}</p>${c.text_hi?`<p style="text-align:left;line-height:1.6;color:#ffe9a8">${c.text_hi}</p>`:''}`+qHtml;
@@ -100,5 +141,6 @@ async function vote(i,ch){
   if(r.accepted){ myVoteChapter=ch; myVoteChoice=i; }
   refresh();
 }
+async function act(t){ await post('/api/act',{voter_id:vid,target:t}); refresh(); }
 setInterval(refresh,2500); refresh();
 </script></body></html>
