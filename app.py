@@ -581,6 +581,10 @@ def advance_quiz():
 # reads its own secrets via /api/me. Public wolf info rides in state["wolf"].
 WOLF = {}
 WOLF_MIN = 4
+WOLF_LABEL = {"mafia": "Mafia 🕵️", "detective": "Detective 🔍",
+              "doctor": "Doctor 💊", "citizen": "Citizen 🧑"}
+WOLF_LABEL_HI = {"mafia": "माफ़िया", "detective": "जासूस",
+                 "doctor": "डॉक्टर", "citizen": "नागरिक"}
 
 def _wname(vid):
     return state["players"].get(vid, "?")
@@ -593,10 +597,10 @@ def begin_wolf():
         log("wolf_start_blocked", players=len(vids))
         return
     n = len(vids)
-    roles = ["werewolf"] * (2 if n >= 6 else 1) + ["seer"]
+    roles = ["mafia"] * (2 if n >= 6 else 1) + ["detective"]
     if n >= 5:
         roles.append("doctor")
-    roles += ["villager"] * (n - len(roles))
+    roles += ["citizen"] * (n - len(roles))
     random.shuffle(roles)
     WOLF.clear()
     WOLF.update(role={v: roles[i] for i, v in enumerate(vids)},
@@ -606,22 +610,22 @@ def begin_wolf():
                      "dawn": None, "day_result": None, "reveal": None}
     state["expected"] = n
     state["phase"] = "night"
-    state["title"] = "Werewolf — The Village Sleeps"
-    state["title_hi"] = "भेड़िया — गाँव सो गया"
+    state["title"] = "Mafia — The Town Sleeps"
+    state["title_hi"] = "माफ़िया — शहर सो गया"
     state["current"] = {
-        "scene": "🌕🐺", "bg": ["#0b0620", "#2b1055"],
-        "text": "Night falls on the village… everyone, close your eyes. But somewhere in the dark, a werewolf opens its eyes. Check your phone — your secret role is waiting.",
-        "text_hi": "गाँव पर रात छा गई… सब आँखें बंद करो। लेकिन अँधेरे में कहीं एक भेड़िया आँखें खोलता है। अपना फ़ोन देखो — तुम्हारी गुप्त भूमिका वहाँ है।",
+        "scene": "🌕🕵️", "bg": ["#0b0620", "#2b1055"],
+        "text": "Night falls on the town… everyone, close your eyes. But somewhere in the dark, the Mafia is awake. Check your phone — your secret role is waiting.",
+        "text_hi": "शहर पर रात छा गई… सब आँखें बंद करो। लेकिन अँधेरे में माफ़िया जाग रहा है। अपना फ़ोन देखो — तुम्हारी गुप्त भूमिका वहाँ है।",
         "choices": [], "choices_hi": [], "art_url": ""}
-    log("wolf_started", players=n, wolves=roles.count("werewolf"))
+    log("wolf_started", players=n, wolves=roles.count("mafia"))
 
 def _wolf_night_done():
-    need = [v for v in WOLF["alive"] if WOLF["role"][v] in ("werewolf", "seer", "doctor")]
+    need = [v for v in WOLF["alive"] if WOLF["role"][v] in ("mafia", "detective", "doctor")]
     return bool(need) and all(v in WOLF["night"] for v in need)
 
 def _wolf_check_end():
-    wolves = [v for v in WOLF["alive"] if WOLF["role"][v] == "werewolf"]
-    others = [v for v in WOLF["alive"] if WOLF["role"][v] != "werewolf"]
+    wolves = [v for v in WOLF["alive"] if WOLF["role"][v] == "mafia"]
+    others = [v for v in WOLF["alive"] if WOLF["role"][v] != "mafia"]
     win = None
     if not wolves:
         win = "village"
@@ -634,12 +638,12 @@ def _wolf_check_end():
     state["phase"] = "finished"
     state["wolf"]["reveal"] = dict(WOLF["role"])
     state["champions"] = [_wname(v) for v in WOLF["role"]
-                          if (WOLF["role"][v] == "werewolf") == (win == "wolves")]
+                          if (WOLF["role"][v] == "mafia") == (win == "wolves")]
     state["current"] = None
     state["history"].append({
-        "scene": "🐺", "art_url": "", "text_hi": "",
-        "text": "The village wins! Every werewolf is gone." if win == "village"
-                else "The werewolves win! The village never stood a chance.",
+        "scene": "🕵️", "art_url": "", "text_hi": "",
+        "text": "The town wins! The Mafia has been found out!" if win == "village"
+                else "The Mafia wins! They fooled the whole town!",
         "winning_choice": win, "winning_choice_hi": ""})
     log("game_finished", game="wolf", winner=win,
         champions=",".join(state["champions"]))
@@ -649,15 +653,15 @@ def _wolf_check_end():
 def _wolf_resolve_night():
     acts = WOLF["night"]
     picks = [acts[v] for v in WOLF["alive"]
-             if WOLF["role"][v] == "werewolf" and v in acts]
+             if WOLF["role"][v] == "mafia" and v in acts]
     victim = picks[0] if picks else None
     saved = bool(victim) and any(WOLF["role"][v] == "doctor" and acts.get(v) == victim
                                  for v in WOLF["alive"])
     for v in WOLF["alive"]:
-        if WOLF["role"][v] == "seer" and v in acts:
+        if WOLF["role"][v] == "detective" and v in acts:
             t = acts[v]
             WOLF["seer_note"] = {"target": t, "name": _wname(t),
-                                 "is_wolf": WOLF["role"][t] == "werewolf",
+                                 "is_mafia": WOLF["role"][t] == "mafia",
                                  "day": state["wolf"]["day"]}
     died = None
     if victim and not saved:
@@ -666,16 +670,16 @@ def _wolf_resolve_night():
         state["wolf"]["dead"].append({"vid": victim, "role": WOLF["role"][victim], "how": "night"})
         state["wolf"]["alive"] = [v for v in state["wolf"]["alive"] if v in WOLF["alive"]]
     if died:
-        txt = (f"Dawn breaks… oh my! The werewolf surprised {_wname(died)} in the night! "
-               f"{_wname(died)} was a {WOLF['role'][died]} — now a friendly ghost who watches the rest of the game. "
-               "Villagers — talk, guess, and vote today!")
-        hi = f"सुबह हो गई… अरे! भेड़िये ने रात में {_wname(died)} को चौंका दिया! अब वो दोस्ताना भूत बनकर खेल देखेंगे। गाँववालों — आज बात करो और वोट दो!"
+        txt = (f"Dawn breaks… oh my! The Mafia surprised {_wname(died)} in the night! "
+               f"{_wname(died)} was the {WOLF_LABEL[WOLF['role'][died]]} — now a friendly ghost who watches the rest of the game. "
+               "Townfolk — talk, guess, and vote today!")
+        hi = f"सुबह हो गई… अरे! माफ़िया ने रात में {_wname(died)} को चौंका दिया! अब वो दोस्ताना भूत बनकर खेल देखेंगे। शहरवालों — आज बात करो और वोट दो!"
     elif victim:
         txt = ("Dawn breaks… and what a miracle! The doctor kept everyone safe in the night. "
-               "Nobody was surprised — but a wolf still walks among you…")
-        hi = "सुबह हो गई… और क्या चमत्कार! डॉक्टर ने रात में सबको सुरक्षित रखा। किसी को कोई चौंक नहीं मिली — लेकिन भेड़िया अब भी तुम्हारे बीच है…"
+               "Nobody was surprised — but the Mafia is still hiding among you…")
+        hi = "सुबह हो गई… और क्या चमत्कार! डॉक्टर ने रात में सबको सुरक्षित रखा। किसी को कोई चौंक नहीं मिली — लेकिन माफ़िया अब भी तुम्हारे बीच छिपा है…"
     else:
-        txt = "Dawn breaks over a quiet village. Nobody was surprised in the night… this time."
+        txt = "Dawn breaks over a quiet town. Nobody was surprised in the night… this time."
         hi = "शांत गाँव पर सुबह हो गई। इस बार रात में किसी को कोई चौंक नहीं मिली।"
     state["wolf"]["dawn"] = {"died": died, "saved": saved}
     state["current"] = {"scene": "🌅", "bg": ["#3b1d5a", "#b3541e"], "text": txt,
@@ -702,13 +706,13 @@ def _wolf_resolve_day():
         WOLF["alive"].discard(out)
         state["wolf"]["dead"].append({"vid": out, "role": WOLF["role"][out], "how": "vote"})
         state["wolf"]["alive"] = [v for v in state["wolf"]["alive"] if v in WOLF["alive"]]
-        txt = (f"The village has spoken! {_wname(out)} will sit out and watch… and the truth comes out: "
-               f"{_wname(out)} was a {WOLF['role'][out]}!")
-        hi = f"गाँव ने फ़ैसला सुना दिया! {_wname(out)} अब बाहर बैठकर खेल देखेंगे — और वो एक {WOLF['role'][out]} थे!"
+        txt = (f"The town has spoken! {_wname(out)} will sit out and watch… and the truth comes out: "
+               f"{_wname(out)} was the {WOLF_LABEL[WOLF['role'][out]]}!")
+        hi = f"शहर ने फ़ैसला सुना दिया! {_wname(out)} अब बाहर बैठकर खेल देखेंगे — और वो एक {WOLF_LABEL_HI[WOLF['role'][out]]} थे!"
     else:
-        txt = ("The village talked until sunset but could not agree. "
+        txt = ("The town talked until sunset but could not agree. "
                "Nobody sits out today.")
-        hi = "गाँव सूरज डूबने तक बात करता रहा, पर कोई फ़ैसला नहीं हुआ। आज कोई बाहर नहीं बैठेगा।"
+        hi = "शहर सूरज डूबने तक बात करता रहा, पर कोई फ़ैसला नहीं हुआ। आज कोई बाहर नहीं बैठेगा।"
     state["wolf"]["day_result"] = {"out": out, "tie": tie,
                                    "tallies": {_wname(t): c for t, c in tallies.items()}}
     WOLF["day_ballots"] = {}
@@ -725,8 +729,8 @@ def wolf_advance():
         state["phase"] = "day"
         state["current"] = {
             "scene": "🗳️", "bg": ["#1d2b53", "#5a3b1d"],
-            "text": "Villagers, talk it out! Who seems a little too quiet? Vote on your phones — the most-voted player will sit out and watch.",
-            "text_hi": "गाँववालों, बात करो! कौन कुछ ज़्यादा ही चुप है? फ़ोन से वोट दो — सबसे ज़्यादा वोट वाला बाहर बैठकर खेल देखेगा।",
+            "text": "Townfolk, talk it out! Who seems a little too quiet? Vote on your phones — the most-voted player will sit out and watch.",
+            "text_hi": "शहरवालों, बात करो! कौन कुछ ज़्यादा ही चुप है? फ़ोन से वोट दो — सबसे ज़्यादा वोट वाला बाहर बैठकर खेल देखेगा।",
             "choices": [], "choices_hi": [], "art_url": ""}
     elif state["phase"] == "day_result":
         if _wolf_check_end():
@@ -734,9 +738,9 @@ def wolf_advance():
         state["wolf"]["day"] += 1
         state["phase"] = "night"
         state["current"] = {
-            "scene": "🌕🐺", "bg": ["#0b0620", "#2b1055"],
-            "text": "Night falls on the village once more… eyes closed, everyone. The werewolf wakes again.",
-            "text_hi": "गाँव पर फिर रात छा गई… सब आँखें बंद करो। भेड़िया फिर जागता है।",
+            "scene": "🌕🕵️", "bg": ["#0b0620", "#2b1055"],
+            "text": "Night falls on the town once more… eyes closed, everyone. The Mafia wakes again.",
+            "text_hi": "शहर पर फिर रात छा गई… सब आँखें बंद करो। माफ़िया फिर जागता है।",
             "choices": [], "choices_hi": [], "art_url": ""}
 
 def wolf_act(vid, target):
@@ -747,7 +751,7 @@ def wolf_act(vid, target):
         return False
     if state["phase"] == "night":
         role = WOLF["role"][vid]
-        if role not in ("werewolf", "seer", "doctor"):
+        if role not in ("mafia", "detective", "doctor"):
             return False
         if target == vid and role != "doctor":
             return False
@@ -776,9 +780,9 @@ def wolf_me(vid):
           "night_acted": vid in WOLF["night"],
           "my_night_target": WOLF["night"].get(vid),
           "day_voted": vid in WOLF["day_ballots"],
-          "seer_note": WOLF.get("seer_note") if role == "seer" else None,
+          "seer_note": WOLF.get("seer_note") if role == "detective" else None,
           "pack": [_wname(v) for v in WOLF["role"]
-                   if WOLF["role"][v] == "werewolf" and v != vid] if role == "werewolf" else []}
+                   if WOLF["role"][v] == "mafia" and v != vid] if role == "mafia" else []}
     return me
 
 def advance():

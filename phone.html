@@ -52,41 +52,41 @@ async function refresh(){
     $('note').textContent = s.game==='quiz'
       ? `🏆 Tonight: The Winning Answer — theme: ${s.theme||(s.themes||[])[0]||''}. ${nPlayers} player${nPlayers>1?'s':''} joined. Waiting for the host to start on the TV…`
       : s.game==='wolf'
-      ? `🐺 Tonight: Werewolf! You'll get a SECRET role on this phone when the game starts. ${nPlayers} player${nPlayers>1?'s':''} joined (needs 4+). Waiting for the host…`
+      ? `🕵️ Tonight: Mafia! You'll get a SECRET role on this phone when the game starts. ${nPlayers} player${nPlayers>1?'s':''} joined (needs 4+). Waiting for the host…`
       : `${nPlayers} player${nPlayers>1?'s':''} joined. Waiting for the host to start the story on the TV…`;
     return;
   }
   if(s.game==='wolf'){
     const me=window._me||{}; const w=s.wolf||{};
-    const em={werewolf:'🐺',seer:'🔮',doctor:'💊',villager:'🧑‍🌾'};
+    const em={mafia:'🕵️',detective:'🔍',doctor:'💊',citizen:'🧑'};
     const roleCard = me.ok ? `<div style="border:2px solid #ffd166;border-radius:16px;padding:14px;margin-bottom:12px;background:rgba(20,10,40,.55)"><div style="font-size:40px">${em[me.role]||'❓'}</div><p style="font-size:20px;margin:6px 0">You are the <b>${me.role}</b>${me.alive?'':' — 👻 you are out!'}</p>`
-      + (me.role==='werewolf' ? `<p style="margin:4px 0">Sneak up and surprise one villager each night.${me.pack&&me.pack.length?` Your pack: ${me.pack.join(', ')}`:''} Don't get spotted!</p>` : '')
-      + (me.role==='seer' ? `<p style="margin:4px 0">Each night, peek at one player: wolf or not?${me.seer_note&&me.seer_note.name?`<br>🔮 Last peek: <b>${me.seer_note.name}</b> is ${me.seer_note.is_wolf?'🐺 A WEREWOLF!':'✅ not a wolf'}`:''}</p>` : '')
+      + (me.role==='mafia' ? `<p style="margin:4px 0">Sneak up and surprise one citizen each night.${me.pack&&me.pack.length?` Your fellow Mafia: ${me.pack.join(', ')}`:''} Don't get spotted!</p>` : '')
+      + (me.role==='detective' ? `<p style="margin:4px 0">Each night, quietly check one player: Mafia or not?${me.seer_note&&me.seer_note.name?`<br>🔍 Last check: <b>${me.seer_note.name}</b> is ${me.seer_note.is_mafia?'🕵️ MAFIA!':'✅ not Mafia'}`:''}</p>` : '')
       + (me.role==='doctor' ? `<p style="margin:4px 0">Each night, choose one player to protect — you may protect yourself.</p>` : '')
-      + (me.role==='villager' ? `<p style="margin:4px 0">No powers — just sharp eyes. Talk by day, vote the wolf out!</p>` : '')
+      + (me.role==='citizen' ? `<p style="margin:4px 0">No powers — just sharp eyes. Talk by day, vote the Mafia out!</p>` : '')
       + `</div>` : '';
     if(s.finished){
-      $('scene').textContent='🐺'; $('title').textContent='THE TRUTH IS OUT';
+      $('scene').textContent='🕵️'; $('title').textContent='THE TRUTH IS OUT';
       const rev=Object.entries(w.reveal||{}).map(([id,r])=>`<p style="font-size:18px">${em[r]||''} ${(s.players||{})[id]||'?'} — ${r}</p>`).join('');
       $('main').innerHTML=roleCard+`<p style="font-size:20px;color:#ffd166">Winning side: ${(s.champions||[]).join(', ')}</p>`+rev;
       $('note').textContent='Thanks for playing! 🎉'; return;
     }
     const c=s.current;
     if(c&&c.bg&&c.bg.length===2) document.body.style.background=`linear-gradient(180deg,${c.bg[0]},${c.bg[1]})`;
-    $('scene').textContent=c?c.scene:'🐺';
+    $('scene').textContent=c?c.scene:'🕵️';
     const aliveOthers=Object.entries(s.players||{}).filter(([id])=>(w.alive||[]).includes(id)&&id!==vid);
     const aliveAll=Object.entries(s.players||{}).filter(([id])=>(w.alive||[]).includes(id));
     let action='';
     if(me.ok && !me.alive){ action=`<p>👻 You're a friendly ghost now — enjoy the show, and no hints to the players still in!</p>`; }
     else if(s.phase==='night'){
-      if(me.role==='villager') action=`<p style="font-size:19px">😴 You are asleep… the night creatures are moving. Keep this screen hidden!</p>`;
+      if(me.role==='citizen') action=`<p style="font-size:19px">😴 You are asleep… the night creatures are moving. Keep this screen hidden!</p>`;
       else if(me.night_acted) action=`<p style="font-size:19px">✅ Done for tonight — waiting for the others…</p>`;
       else if(me.ok){ const list = me.role==='doctor'?aliveAll:aliveOthers;
-        action=`<p style="font-size:19px">${me.role==='werewolf'?'🐺 Choose who to surprise tonight:':me.role==='seer'?'🔮 Peek at one player:':'💊 Protect one player tonight:'}</p>`+list.map(([id,n])=>`<button onclick="act('${id}')">${n}</button>`).join(''); }
+        action=`<p style="font-size:19px">${me.role==='mafia'?'🕵️ Choose who to surprise tonight:':me.role==='detective'?'🔍 Check one player:':'💊 Protect one player tonight:'}</p>`+list.map(([id,n])=>`<button onclick="act('${id}')">${n}</button>`).join(''); }
     }
     else if(s.phase==='day'){
-      if(me.day_voted) action=`<p style="font-size:19px">🗳️ Vote locked in — waiting for the village…</p>`;
-      else action=`<p style="font-size:19px">🗳️ Who is the werewolf? Vote — they will sit out and watch:</p>`+aliveOthers.map(([id,n])=>`<button onclick="act('${id}')">${n}</button>`).join('');
+      if(me.day_voted) action=`<p style="font-size:19px">🗳️ Vote locked in — waiting for the town…</p>`;
+      else action=`<p style="font-size:19px">🗳️ Who is in the Mafia? Vote — they will sit out and watch:</p>`+aliveOthers.map(([id,n])=>`<button onclick="act('${id}')">${n}</button>`).join('');
     }
     $('title').textContent = s.phase==='night' ? `🌙 Night ${w.day||1}` : s.phase==='dawn' ? `🌅 Dawn — Day ${w.day||1}` : `☀️ Day ${w.day||1}`;
     $('main').innerHTML=roleCard+(c?`<p style="text-align:left;line-height:1.55;font-size:17px">${c.text}</p>`:'')+action;
