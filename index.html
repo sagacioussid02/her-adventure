@@ -109,10 +109,10 @@ async function refresh(){
       picker+=`<div style="width:100%;font-size:2.2vh;color:#ffe9a8;margin-top:1vh">Pick a theme:</div>`
         +(s.themes||[]).map(t=>`<div class="choice" style="${t===th?sel:un};padding:10px 16px" onclick="pickTheme('${t}')">${t}</div>`).join('');
     }
-    if(s.game==='wolf'){
+    if(s.game==='wolf'||s.game==='quiz'){
       const nb=names.filter(n=>n.includes('🤖')).length;
       picker+=`<div style="width:100%;margin-top:1vh"><span class="choice" style="display:inline-block;padding:10px 16px;cursor:pointer" onclick="addBot()">＋ Add an AI player 🤖</span> <span class="choice" style="display:inline-block;padding:10px 16px;cursor:pointer;${nb?'':'opacity:.4'}" onclick="removeBot()">－ Remove AI player</span></div>`
-        +`<div style="width:100%;font-size:2vh;color:#ffe9a8">Short on players? Add robot players — they get secret roles and play on their own.</div>`;
+        +`<div style="width:100%;font-size:2vh;color:#ffe9a8">${s.game==='wolf'?'Short on players? Add robot players — they get secret roles and play on their own.':'Add robot players — they vote every round and climb the scoreboard too.'}</div>`;
     }
     $('choices').innerHTML = picker + (names.length
       ? `<div style="width:100%">${names.map(n=>`<span class="choice" style="display:inline-block;margin:4px;padding:8px 14px">${n} is in! 🎉</span>`).join('')}</div>`

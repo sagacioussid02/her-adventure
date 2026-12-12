@@ -514,6 +514,7 @@ def begin_quiz():
     state["current"] = quiz["rounds"][0]
     log("quiz_started", theme=theme, players=state["expected"],
         names=",".join(state["players"].values()))
+    _bot_quiz_schedule()
 
 def advance_quiz():
     """Two-step per round (Sidd's rules, Dec 11): first /api/next settles the
@@ -543,6 +544,8 @@ def advance_quiz():
             state["current"] = state["quiz_rounds"][nxt]
             state["phase"] = "playing"
         state["votes"] = {}; state["ballots"] = {}; state["voters"] = 0
+        if state["phase"] == "playing":
+            _bot_quiz_schedule()
         return
     # settle the round
     tallies = {i: int(state["votes"].get(str(i), 0)) for i in range(len(cur["choices"]))}
@@ -775,6 +778,46 @@ def wolf_act(vid, target):
         return True
     return False
 
+def cast_vote(vid, i):
+    """One ballot in the story/quiz voting. Shared by phones and bots."""
+    n_choices = len(state["current"]["choices"]) if state.get("current") else 0
+    if (vid in state["players"] and vid not in state["ballots"]
+            and state["phase"] == "playing" and 0 <= i < n_choices):
+        state["ballots"][vid] = i
+        k = str(i)
+        state["votes"][k] = state["votes"].get(k, 0) + 1
+        state["voters"] = len(state["ballots"])
+        return True
+    return False
+
+def _bot_quiz_schedule():
+    """Quiz bots vote a few seconds into each round (all answers are
+    correct, so they pick with a little per-bot personality)."""
+    if state.get("game") != "quiz" or state["phase"] != "playing":
+        return
+    chapter = state["chapter"]
+    bots = [v for v in BOTS if v in state["players"]]
+    for i, vid in enumerate(bots):
+        threading.Timer(1.2 + i * 0.9 + random.random(), _bot_quiz_vote,
+                        args=(vid, chapter)).start()
+
+def _bot_quiz_vote(vid, chapter):
+    try:
+        if state.get("game") != "quiz" or state["phase"] != "playing":
+            return
+        if state["chapter"] != chapter or vid in state["ballots"]:
+            return
+        cur = state.get("current") or {}
+        n = len(cur.get("choices") or [])
+        if not n:
+            return
+        # a favourite slot per bot per game gives them a "personality"
+        fav = abs(hash(vid + state.get("title", ""))) % n
+        pick = fav if random.random() < 0.45 else random.randrange(n)
+        cast_vote(vid, pick)
+    except Exception as e:
+        print(f"[bot] quiz vote failed: {e}")
+
 # ---------------- AI players (bots) for Mafia ----------------
 # The host can add robot players in the lobby so a small family can still
 # field a full Mafia game. Bots live in state["players"] like everyone
@@ -993,15 +1036,7 @@ class H(BaseHTTPRequestHandler):
             vid = str(data.get("voter_id") or "")
             try: i = int(data.get("choice"))
             except (TypeError, ValueError): i = -1
-            n_choices = len(state["current"]["choices"]) if state.get("current") else 0
-            accepted = False
-            if (vid in state["players"] and vid not in state["ballots"]
-                    and state["phase"] == "playing" and 0 <= i < n_choices):
-                state["ballots"][vid] = i
-                k = str(i)
-                state["votes"][k] = state["votes"].get(k, 0) + 1
-                state["voters"] = len(state["ballots"])
-                accepted = True
+            accepted = cast_vote(vid, i)
             self.send_json({"ok": True, "accepted": accepted, "votes": state["votes"],
                             "voters": state["voters"], "players": len(state["players"])})
         elif self.path == "/api/next":
