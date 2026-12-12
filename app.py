@@ -666,16 +666,17 @@ def _wolf_resolve_night():
         state["wolf"]["dead"].append({"vid": victim, "role": WOLF["role"][victim], "how": "night"})
         state["wolf"]["alive"] = [v for v in state["wolf"]["alive"] if v in WOLF["alive"]]
     if died:
-        txt = (f"Dawn breaks… oh no! {_wname(died)} was found by the village well. "
-               f"{_wname(died)} was a {WOLF['role'][died]}! Villagers — talk, suspect, and vote today.")
-        hi = f"सुबह हो गई… अरे नहीं! {_wname(died)} कुएँ के पास मिले। गाँववालों — आज बात करो और वोट दो!"
+        txt = (f"Dawn breaks… oh my! The werewolf surprised {_wname(died)} in the night! "
+               f"{_wname(died)} was a {WOLF['role'][died]} — now a friendly ghost who watches the rest of the game. "
+               "Villagers — talk, guess, and vote today!")
+        hi = f"सुबह हो गई… अरे! भेड़िये ने रात में {_wname(died)} को चौंका दिया! अब वो दोस्ताना भूत बनकर खेल देखेंगे। गाँववालों — आज बात करो और वोट दो!"
     elif victim:
-        txt = ("Dawn breaks… and what a miracle! The doctor's herbs saved a life in the night. "
-               "Nobody died — but a wolf still walks among you…")
-        hi = "सुबह हो गई… और क्या चमत्कार! डॉक्टर ने रात में एक जान बचा ली। कोई नहीं मरा — लेकिन भेड़िया अब भी तुम्हारे बीच है…"
+        txt = ("Dawn breaks… and what a miracle! The doctor kept everyone safe in the night. "
+               "Nobody was surprised — but a wolf still walks among you…")
+        hi = "सुबह हो गई… और क्या चमत्कार! डॉक्टर ने रात में सबको सुरक्षित रखा। किसी को कोई चौंक नहीं मिली — लेकिन भेड़िया अब भी तुम्हारे बीच है…"
     else:
-        txt = "Dawn breaks over a quiet village. Nobody was harmed in the night… this time."
-        hi = "शांत गाँव पर सुबह हो गई। इस बार रात में किसी को कुछ नहीं हुआ।"
+        txt = "Dawn breaks over a quiet village. Nobody was surprised in the night… this time."
+        hi = "शांत गाँव पर सुबह हो गई। इस बार रात में किसी को कोई चौंक नहीं मिली।"
     state["wolf"]["dawn"] = {"died": died, "saved": saved}
     state["current"] = {"scene": "🌅", "bg": ["#3b1d5a", "#b3541e"], "text": txt,
                         "text_hi": hi, "choices": [], "choices_hi": [], "art_url": ""}
@@ -701,13 +702,13 @@ def _wolf_resolve_day():
         WOLF["alive"].discard(out)
         state["wolf"]["dead"].append({"vid": out, "role": WOLF["role"][out], "how": "vote"})
         state["wolf"]["alive"] = [v for v in state["wolf"]["alive"] if v in WOLF["alive"]]
-        txt = (f"The village has spoken! {_wname(out)} is banished… and the truth comes out: "
+        txt = (f"The village has spoken! {_wname(out)} will sit out and watch… and the truth comes out: "
                f"{_wname(out)} was a {WOLF['role'][out]}!")
-        hi = f"गाँव ने फ़ैसला सुना दिया! {_wname(out)} बाहर — और वो एक {WOLF['role'][out]} थे!"
+        hi = f"गाँव ने फ़ैसला सुना दिया! {_wname(out)} अब बाहर बैठकर खेल देखेंगे — और वो एक {WOLF['role'][out]} थे!"
     else:
-        txt = ("The village argued until sunset but could not agree. "
-               "Nobody is banished today.")
-        hi = "गाँव सूरज डूबने तक बहस करता रहा, पर कोई फ़ैसला नहीं हुआ। आज कोई बाहर नहीं हुआ।"
+        txt = ("The village talked until sunset but could not agree. "
+               "Nobody sits out today.")
+        hi = "गाँव सूरज डूबने तक बात करता रहा, पर कोई फ़ैसला नहीं हुआ। आज कोई बाहर नहीं बैठेगा।"
     state["wolf"]["day_result"] = {"out": out, "tie": tie,
                                    "tallies": {_wname(t): c for t, c in tallies.items()}}
     WOLF["day_ballots"] = {}
@@ -724,8 +725,8 @@ def wolf_advance():
         state["phase"] = "day"
         state["current"] = {
             "scene": "🗳️", "bg": ["#1d2b53", "#5a3b1d"],
-            "text": "Villagers, talk it out! Who is acting suspicious? Vote on your phones — the most-voted player is banished.",
-            "text_hi": "गाँववालों, बात करो! कौन संदिग्ध है? फ़ोन से वोट दो — सबसे ज़्यादा वोट वाला बाहर होगा।",
+            "text": "Villagers, talk it out! Who seems a little too quiet? Vote on your phones — the most-voted player will sit out and watch.",
+            "text_hi": "गाँववालों, बात करो! कौन कुछ ज़्यादा ही चुप है? फ़ोन से वोट दो — सबसे ज़्यादा वोट वाला बाहर बैठकर खेल देखेगा।",
             "choices": [], "choices_hi": [], "art_url": ""}
     elif state["phase"] == "day_result":
         if _wolf_check_end():
