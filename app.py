@@ -618,6 +618,7 @@ def begin_wolf():
         "text_hi": "शहर पर रात छा गई… सब आँखें बंद करो। लेकिन अँधेरे में माफ़िया जाग रहा है। अपना फ़ोन देखो — तुम्हारी गुप्त भूमिका वहाँ है।",
         "choices": [], "choices_hi": [], "art_url": ""}
     log("wolf_started", players=n, wolves=roles.count("mafia"))
+    _bot_schedule()
 
 def _wolf_night_done():
     need = [v for v in WOLF["alive"] if WOLF["role"][v] in ("mafia", "detective", "doctor")]
@@ -663,6 +664,8 @@ def _wolf_resolve_night():
             WOLF["seer_note"] = {"target": t, "name": _wname(t),
                                  "is_mafia": WOLF["role"][t] == "mafia",
                                  "day": state["wolf"]["day"]}
+            if v in BOTS:
+                WOLF.setdefault("bot_memory", {}).setdefault(v, {})[t] = WOLF["role"][t] == "mafia"
     died = None
     if victim and not saved:
         died = victim
@@ -732,6 +735,7 @@ def wolf_advance():
             "text": "Townfolk, talk it out! Who seems a little too quiet? Vote on your phones — the most-voted player will sit out and watch.",
             "text_hi": "शहरवालों, बात करो! कौन कुछ ज़्यादा ही चुप है? फ़ोन से वोट दो — सबसे ज़्यादा वोट वाला बाहर बैठकर खेल देखेगा।",
             "choices": [], "choices_hi": [], "art_url": ""}
+        _bot_schedule()
     elif state["phase"] == "day_result":
         if _wolf_check_end():
             return
@@ -742,6 +746,7 @@ def wolf_advance():
             "text": "Night falls on the town once more… eyes closed, everyone. The Mafia wakes again.",
             "text_hi": "शहर पर फिर रात छा गई… सब आँखें बंद करो। माफ़िया फिर जागता है।",
             "choices": [], "choices_hi": [], "art_url": ""}
+        _bot_schedule()
 
 def wolf_act(vid, target):
     """A secret night action or a day vote from one phone. Returns ok."""
@@ -769,6 +774,101 @@ def wolf_act(vid, target):
             _wolf_resolve_day()
         return True
     return False
+
+# ---------------- AI players (bots) for Mafia ----------------
+# The host can add robot players in the lobby so a small family can still
+# field a full Mafia game. Bots live in state["players"] like everyone
+# else; BOTS remembers which vids are robots. They act on timers a few
+# seconds after each night/day begins, with simple, fair heuristics.
+BOT_NAMES = ["Robo Ria 🤖", "Captain Bolt 🤖", "Miss Circuit 🤖",
+             "Professor Byte 🤖", "Turbo Tara 🤖", "Gizmo Guru 🤖"]
+BOTS = set()
+
+def add_bot():
+    if state["phase"] != "lobby":
+        return None
+    used = {n for n in state["players"].values()}
+    name = next((n for n in BOT_NAMES if n not in used), None)
+    if not name:
+        return None
+    vid = "bot-" + str(abs(hash(name)) % 99999)
+    state["players"][vid] = name
+    BOTS.add(vid)
+    log("bot_added", name=name, players=len(state["players"]))
+    return vid
+
+def remove_bot():
+    if state["phase"] != "lobby":
+        return
+    for vid in reversed(list(state["players"])):
+        if vid in BOTS:
+            name = state["players"].pop(vid)
+            BOTS.discard(vid)
+            log("bot_removed", name=name, players=len(state["players"]))
+            return
+
+def _bot_schedule():
+    """Called whenever a night or day phase begins: bots act shortly after."""
+    if state.get("game") != "wolf" or state["finished"]:
+        return
+    phase, day = state["phase"], (state.get("wolf") or {}).get("day")
+    if phase not in ("night", "day"):
+        return
+    bots = [v for v in BOTS if v in WOLF.get("alive", set())]
+    for i, vid in enumerate(bots):
+        threading.Timer(1.5 + i * 1.3, _bot_take_turn, args=(vid, phase, day)).start()
+
+def _bot_take_turn(vid, phase, day):
+    try:
+        if state.get("game") != "wolf" or state["finished"]:
+            return
+        if state["phase"] != phase or (state.get("wolf") or {}).get("day") != day:
+            return  # the game moved on without this bot
+        if vid not in WOLF.get("alive", set()):
+            return
+        role = WOLF["role"].get(vid)
+        alive = [v for v in WOLF["alive"] if v != vid]
+        if not alive:
+            return
+        if phase == "night":
+            if role == "mafia":
+                targets = [v for v in alive if WOLF["role"][v] != "mafia"]
+                if targets:
+                    wolf_act(vid, random.choice(targets))
+            elif role == "detective":
+                known = (WOLF.get("bot_memory") or {}).get(vid, {})
+                unknown = [v for v in alive if v not in known]
+                wolf_act(vid, random.choice(unknown or alive))
+            elif role == "doctor":
+                wolf_act(vid, random.choice(list(WOLF["alive"])))
+        elif phase == "day":
+            if vid in WOLF["day_ballots"]:
+                return
+            target = None
+            if role == "mafia":
+                targets = [v for v in alive if WOLF["role"][v] != "mafia"]
+                target = random.choice(targets) if targets else None
+            elif role == "detective":
+                known = (WOLF.get("bot_memory") or {}).get(vid, {})
+                found = [t for t, is_m in known.items() if is_m and t in WOLF["alive"]]
+                if found:
+                    target = found[0]
+                else:
+                    safe = [v for v in alive if not known.get(v)]
+                    target = random.choice(safe or alive)
+            else:
+                # citizens/doctor: half the time, join the current leader
+                tallies = {}
+                for t in WOLF["day_ballots"].values():
+                    tallies[t] = tallies.get(t, 0) + 1
+                if tallies and random.random() < 0.5:
+                    target = max(tallies, key=tallies.get)
+                else:
+                    target = random.choice(alive)
+            if target:
+                wolf_act(vid, target)
+    except Exception as e:
+        print(f"[bot] turn failed: {e}")
 
 def wolf_me(vid):
     """The private slice for one phone — role, secrets, action status."""
@@ -885,6 +985,10 @@ class H(BaseHTTPRequestHandler):
         elif self.path == "/api/act":
             ok = wolf_act(str(data.get("voter_id") or ""), str(data.get("target") or ""))
             self.send_json({"ok": ok, "state": state})
+        elif self.path == "/api/add_bot":
+            add_bot(); self.send_json(state)
+        elif self.path == "/api/remove_bot":
+            remove_bot(); self.send_json(state)
         elif self.path == "/api/vote":
             vid = str(data.get("voter_id") or "")
             try: i = int(data.get("choice"))
